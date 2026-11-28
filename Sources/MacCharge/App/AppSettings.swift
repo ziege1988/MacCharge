@@ -80,6 +80,9 @@ final class AppSettings: ObservableObject {
     @Published var offOnShutdown: Bool { didSet { d.set(offOnShutdown, forKey: "offOnShutdown") } }
     /// Beim Ruhezustand Strom ausschalten (nur oberhalb der unteren Grenze).
     @Published var offOnSleep: Bool { didSet { d.set(offOnSleep, forKey: "offOnSleep") } }
+    /// Optionaler eigener Umschalt-Kurzbefehl für Herunterfahren/Neustart/Abmelden (z. B. „MacCharge ausschalten“).
+    /// Leer = normale Steckdosen-Steuerung. Wird nur bei Netzbetrieb ausgeführt.
+    @Published var shutdownShortcut: String { didSet { d.set(shutdownShortcut, forKey: "shutdownShortcut") } }
     @Published var lowerLimit: Int { didSet { d.set(lowerLimit, forKey: "lowerLimit") } }
     @Published var upperLimit: Int { didSet { d.set(upperLimit, forKey: "upperLimit") } }
 
@@ -123,6 +126,7 @@ final class AppSettings: ObservableObject {
             "automationEnabled": true,
             "offOnShutdown": true,
             "offOnSleep": true,
+            "shutdownShortcut": "",
             "lowerLimit": 20,
             "upperLimit": 85,
             "backend": PlugBackend.shortcuts.rawValue,
@@ -153,6 +157,7 @@ final class AppSettings: ObservableObject {
         automationEnabled = d.bool(forKey: "automationEnabled")
         offOnShutdown = d.bool(forKey: "offOnShutdown")
         offOnSleep = d.bool(forKey: "offOnSleep")
+        shutdownShortcut = d.string(forKey: "shutdownShortcut") ?? ""
         lowerLimit = d.integer(forKey: "lowerLimit")
         upperLimit = d.integer(forKey: "upperLimit")
         backend = PlugBackend(rawValue: d.string(forKey: "backend") ?? "") ?? .shortcuts
