@@ -118,7 +118,7 @@ final class PowerActionController: ObservableObject {
         }
         let charger = self.charger
         shutdownTask = Task { @MainActor in
-            await charger.switchOffForPowerEvent(reason: "\(trigger) → Strom aus", timeout: 20)
+            await charger.switchOffForPowerEvent(reason: "\(trigger) → Strom aus", timeout: 20, shutdown: true)
         }
     }
 

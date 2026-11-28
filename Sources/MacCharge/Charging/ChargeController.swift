@@ -226,7 +226,9 @@ final class ChargeController: ObservableObject {
     /// (danach läuft MacCharge nicht mehr) und mit Zeitlimit, damit macOS nicht hängt.
     /// Gibt true zurück, wenn ein Schaltbefehl gesendet wurde.
     @discardableResult
-    func switchOffForPowerEvent(reason: String, timeout: TimeInterval) async -> Bool {
+    /// - Parameter shutdown: true bei Herunterfahren/Neustart/Abmelden – dann wird, falls eingerichtet,
+    ///   der eigene Kurzbefehl (z. B. „MacCharge ausschalten“) statt der normalen Steuerung ausgeführt.
+    func switchOffForPowerEvent(reason: String, timeout: TimeInterval, shutdown: Bool = false) async -> Bool {
         let b = monitor.battery
         Log.info("\(reason): Netzbetrieb=\(b.externalPower), Akku \(b.percent) %, Modus \(isToggleMode ? "Umschalten" : "Ein/Aus")")
         guard !SystemMonitor.demoMode else { return false }
@@ -234,7 +236,15 @@ final class ChargeController: ObservableObject {
             Log.info("\(reason): kein Netzbetrieb – nichts zu tun")
             return false
         }
-        let plug = makePlug()
+        // Eigener Kurzbefehl schaltet per Umschalten – deshalb oben die Prüfung auf Netzbetrieb.
+        let custom = settings.shutdownShortcut.trimmingCharacters(in: .whitespaces)
+        let plug: PlugController
+        if shutdown && settings.backend == .shortcuts && !custom.isEmpty {
+            Log.info("\(reason): eigener Kurzbefehl „\(custom)“")
+            plug = ShortcutsPlug(onName: custom, offName: custom, toggleName: custom)
+        } else {
+            plug = makePlug()
+        }
         let finished = await withTaskGroup(of: Bool.self) { group -> Bool in
             group.addTask {
                 do { try await plug.setPower(false); return true } catch { return false }

@@ -50,14 +50,17 @@ private struct ChargingSettings: View {
             Section {
                 Toggle("Beim Herunterfahren, Neustart und Abmelden Strom ausschalten", isOn: $settings.offOnShutdown)
                 Toggle("Im Ruhezustand Strom ausschalten", isOn: $settings.offOnSleep)
+                TextField("Eigener Kurzbefehl beim Ausschalten (optional)", text: $settings.shutdownShortcut,
+                          prompt: Text("z. B. MacCharge ausschalten"))
+                    .help("Wird bei Aus/Neustart/Abmelden statt des normalen Kurzbefehls ausgeführt – nur wenn gerade Netzbetrieb läuft, da er die Steckdose umschaltet.")
                 Button("Abschalten wie beim Herunterfahren testen") {
-                    Task { await charger.switchOffForPowerEvent(reason: "Test Herunterfahren", timeout: 20) }
+                    Task { await charger.switchOffForPowerEvent(reason: "Test Herunterfahren", timeout: 20, shutdown: true) }
                 }
                 .help("Führt genau den Abschaltweg aus, der beim Herunterfahren läuft – ohne den Mac auszuschalten.")
             } header: {
                 Text("Herunterfahren & Ruhezustand")
             } footer: {
-                Text("Läuft gerade Netzbetrieb, schaltet MacCharge die Steckdose ab, bevor der Mac ausgeht bzw. einschläft – so lädt er nicht unkontrolliert weiter. Im Ruhezustand nur, wenn der Akku über der unteren Grenze liegt. Nach dem Aufwachen bzw. nächsten Start prüft die Automatik sofort neu.")
+                Text("Läuft gerade Netzbetrieb, schaltet MacCharge die Steckdose ab, bevor der Mac ausgeht bzw. einschläft – so lädt er nicht unkontrolliert weiter. Im Ruhezustand nur, wenn der Akku über der unteren Grenze liegt. Nach dem Aufwachen bzw. nächsten Start prüft die Automatik sofort neu.\n\nEigener Kurzbefehl: Ist ein Name eingetragen, führt MacCharge beim Ausschalten, Neustart und Abmelden diesen Kurzbefehl aus (statt des normalen) – aber nur bei Netzbetrieb, weil er die Steckdose umschaltet. Ideal, um zusätzlich ein Signal für eine Home-Automation zu setzen (z. B. Licht später aus). Der Ruhezustand und die 20/85-%-Automatik nutzen weiterhin den normalen Kurzbefehl.")
                     .foregroundStyle(.secondary)
             }
             Section("Aktionen") {
