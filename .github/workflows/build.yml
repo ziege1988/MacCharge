@@ -36,6 +36,23 @@ jobs:
           name: MacCharge-${{ steps.ver.outputs.version }}
           path: dist/MacCharge-*.zip
 
+      - name: HomeKit-Test (Kopplung, Verschlüsselung, Ereignisse)
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        run: |
+          python3 -m venv "$RUNNER_TEMP/hapenv"
+          "$RUNNER_TEMP/hapenv/bin/pip" install --quiet aiohomekit==4.0.1
+          LOG="$HOME/Library/Logs/MacCharge/MacCharge.log"
+          rm -f "$LOG"
+          open --env MACCHARGE_DEMO=1 --env MACCHARGE_HAP_TEST_CODE=031-45-154 \
+               --env MACCHARGE_HAP_STORE="$RUNNER_TEMP/hap-test.json" --env MACCHARGE_TEST_HAP_TOGGLE=1 dist/MacCharge.app
+          set +e
+          "$RUNNER_TEMP/hapenv/bin/python" .github/scripts/hap_test.py "$LOG" 031-45-154
+          rc=$?
+          set -e
+          pkill -x MacCharge || true
+          echo "----- HomeKit-Protokoll -----"; grep -a "HomeKit" "$LOG" | tail -n 30 || true
+          exit $rc
+
       - name: Smoke-Test mit Screenshots
         if: "!startsWith(github.ref, 'refs/tags/v')"
         continue-on-error: true
@@ -91,6 +108,11 @@ jobs:
           # Einstellungen müssen mittig öffnen
           open --env MACCHARGE_DEMO=1 --env MACCHARGE_TEST_OPEN_SETTINGS=1 dist/MacCharge.app; sleep 6
           screencapture -x shots/11-einstellungen.png
+          pkill -x MacCharge || true; sleep 1
+          # HomeKit-Tab (ungekoppelt, mit QR-Code)
+          open --env MACCHARGE_DEMO=1 --env MACCHARGE_TEST_OPEN_SETTINGS=1 --env MACCHARGE_TEST_SETTINGS_TAB=homekit \
+               --env MACCHARGE_HAP_STORE="$RUNNER_TEMP/hap-shot.json" dist/MacCharge.app; sleep 7
+          screencapture -x shots/12-homekit.png
           pkill -x MacCharge || true; sleep 1
           # Normales Beenden darf NICHT als Herunterfahren gelten
           open --env MACCHARGE_DEMO=1 dist/MacCharge.app; sleep 5

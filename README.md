@@ -26,6 +26,7 @@ Kleines, schwebendes Widget für macOS, das Systemwerte anzeigt und das Laden de
 | **Ladesteuerung** | Bei ≥ Obergrenze wird die Steckdose **AUS** geschaltet, bei ≤ Untergrenze **EIN**. Dazwischen wird nicht geschaltet (Hysterese). Ob der Befehl gewirkt hat, prüft die App am Netzteilsignal des Macs. Schlägt das fehl, versucht sie es bis zu 3-mal erneut. |
 | **Herunterfahren & Ruhezustand** | Läuft Netzbetrieb, schaltet MacCharge die Steckdose vor dem Herunterfahren, Neustart oder Abmelden ab. Im Ruhezustand ebenfalls, aber nur, wenn der Akku über der unteren Grenze liegt. Nach dem Aufwachen prüft die Automatik sofort neu. Beides lässt sich unter Einstellungen → Laden abschalten. |
 | **Eigener Ausschalt-Kurzbefehl** | Optional (Einstellungen → Laden): ein eigener Umschalt-Kurzbefehl, z. B. „MacCharge ausschalten“. MacCharge führt ihn beim Ausschalten, Neustart und Abmelden statt des normalen Kurzbefehls aus, **nur wenn gerade Netzbetrieb läuft**. So lässt sich zusätzlich ein Signal für eine Home-Automation setzen (z. B. Studiolicht 1 Minute später aus). |
+| **HomeKit-Sensor „Mac aktiv“** | MacCharge erscheint in HomeKit als Belegungssensor: **belegt**, solange MacCharge läuft, **nicht belegt** bei Aus, Neustart und Abmelden (vor dem Ausschalten) sowie im Ruhezustand. Damit lassen sich Automationen bauen, z. B. in Controller für HomeKit: Studiolicht 1 Minute später aus. Ohne Zusatzhardware, eine Home-Steuerzentrale ist aber nötig. |
 | **Power-Widget** | Ein zweites, separat verschiebbares Mini-Widget mit **Aus, Neustart, Abmelden, Ruhe**. Zuerst wird die Steckdose abgeschaltet, erst danach führt MacCharge den macOS-Befehl aus. Zum Schutz vor Versehen muss man zweimal klicken („Sicher?“); das lässt sich abschalten. |
 | **Manuell** | Die Buttons *Ein*, *Aus* und *100 %* (einmalig voll laden). Manuelles Schalten pausiert die Automatik für 30 Minuten. |
 | **Warnungen ‼️** | Bei Überlastung färbt sich der betroffene Bereich rot und zeigt ‼️. Das gilt für CPU, GPU, RAM, Akkutemperatur, Thermik und Steckdose. Die Schwellwerte lassen sich einstellen. |
@@ -70,6 +71,18 @@ Verwendete Befehle, entnommen der offiziellen [Refoss-Home-Assistant-Integration
 `Switch.Action.Set {id, action: on|off}`, `Refoss.Status.Get` (Werte `output`, `apower`) und `Refoss.DeviceInfo.Get`.
 
 > ⚠️ Nicht jede Refoss-Steckdose hat die Open API. Ältere oder reine HomeKit-Modelle verwenden ein anderes, cloudgebundenes Protokoll. In diesem Fall bitte Variante A nutzen.
+
+## HomeKit-Sensor hinzufügen
+
+1. MacCharge → Einstellungen → **HomeKit**: Dort stehen QR-Code und Setup-Code.
+2. iPhone → **Home-App** → **+** → **Gerät hinzufügen** → QR-Code scannen.
+   Alternativ: „Weitere Optionen …“ → **MacCharge XXXX** wählen und den Setup-Code eintippen.
+3. Den Hinweis „Nicht zertifiziertes Gerät“ mit **Trotzdem hinzufügen** bestätigen, Raum wählen und den Namen „Mac“ übernehmen.
+4. In **Controller für HomeKit** erscheint der Sensor automatisch. Auslöser: „Mac aktiv“ → *nicht belegt*.
+
+Voraussetzungen: iPhone und Mac im selben WLAN. Fragt macOS nach „Lokales Netzwerk“ oder „Eingehende Verbindungen“, bitte erlauben. Für Automationen, die laufen, während der Mac aus ist, braucht es eine Home-Steuerzentrale (HomePod, Apple TV oder iPad).
+
+Grenze: Bei einem Absturz oder leerem Akku kann MacCharge nicht mehr „inaktiv“ melden. HomeKit zeigt dann „Keine Antwort“, und das löst keine Automation aus.
 
 ## Selbst bauen
 
