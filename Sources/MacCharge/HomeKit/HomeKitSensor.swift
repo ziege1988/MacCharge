@@ -9,6 +9,8 @@ final class HomeKitSensor: ObservableObject {
     @Published private(set) var isPaired = false
     @Published private(set) var controllers = 0
     @Published private(set) var connected = 0
+    /// Bonjour-Anmeldung aktiv (sonst findet die Home-App MacCharge nicht).
+    @Published private(set) var isAdvertised = false
     @Published private(set) var isActive = true
     @Published private(set) var setupCode = ""
     @Published private(set) var setupURI = ""
@@ -41,6 +43,7 @@ final class HomeKitSensor: ObservableObject {
             self?.controllers = count
             self?.connected = connected
         }
+        server.onAdvertisedChange = { [weak self] on in self?.isAdvertised = on }
         self.server = server
         server.setOccupied(true)
         isActive = true
@@ -63,6 +66,7 @@ final class HomeKitSensor: ObservableObject {
         server = nil
         isRunning = false
         connected = 0
+        isAdvertised = false
     }
 
     /// Setzt „Mac aktiv“ und wartet, bis die Meldung an alle HomeKit-Geräte verschickt ist (max. 3 s).

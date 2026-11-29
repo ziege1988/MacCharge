@@ -337,6 +337,20 @@ private struct HomeKitSettings: View {
                                    ? "Gekoppelt (\(homeKit.controllers) Gerät\(homeKit.controllers == 1 ? "" : "e"))"
                                    : "Noch nicht hinzugefügt")
                     LabeledContent("Verbunden", value: "\(homeKit.connected)")
+                    LabeledContent("Im Netzwerk sichtbar", value: homeKit.isAdvertised ? "Ja" : "Nein")
+                    if homeKit.isRunning && !homeKit.isAdvertised {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("‼️ MacCharge ist im Netzwerk nicht sichtbar – die Home-App kann den Sensor dann nicht finden.")
+                                .foregroundStyle(.red)
+                            Text("Bitte unter Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk „MacCharge“ aktivieren und MacCharge neu starten.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Button("Einstellungen „Lokales Netzwerk“ öffnen") {
+                                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if !homeKit.isPaired {

@@ -15,6 +15,8 @@ final class HAPServer {
 
     /// Wird auf der Main-Queue gemeldet, wenn sich der Kopplungszustand ändert.
     var onStateChange: ((_ paired: Bool, _ controllers: Int, _ connected: Int) -> Void)?
+    /// Wird auf der Main-Queue gemeldet, ob die Bonjour-Anmeldung im Netzwerk aktiv ist.
+    var onAdvertisedChange: ((Bool) -> Void)?
 
     private let queue = DispatchQueue(label: "maccharge.homekit")
     private var listener: NWListener?
@@ -63,6 +65,16 @@ final class HAPServer {
             }
             listener.service = makeService()
             listener.newConnectionHandler = { [weak self] nw in self?.accept(nw) }
+            listener.serviceRegistrationUpdateHandler = { [weak self] change in
+                let advertised: Bool
+                switch change {
+                case .add: advertised = true
+                case .remove: advertised = false
+                @unknown default: return
+                }
+                Log.info("HomeKit: Bonjour-Anmeldung \(advertised ? "aktiv" : "entfernt")")
+                DispatchQueue.main.async { self?.onAdvertisedChange?(advertised) }
+            }
             listener.stateUpdateHandler = { [weak self] state in
                 guard let self else { return }
                 switch state {
@@ -75,6 +87,7 @@ final class HAPServer {
                     self.notifyState()
                 case .failed(let error):
                     Log.info("HomeKit: Server-Fehler \(error) – Neustart in 1 s (gleicher Port)")
+                    DispatchQueue.main.async { self.onAdvertisedChange?(false) }
                     listener.cancel()
                     if self.listener === listener { self.listener = nil }
                     self.queue.asyncAfter(deadline: .now() + 1) {
