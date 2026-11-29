@@ -38,8 +38,12 @@
         <key>NSAllowsArbitraryLoads</key>
         <true/>
     </dict>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_hap._tcp</string>
+    </array>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>MacCharge steuert deine Smart-Steckdose im lokalen Netzwerk, um das Laden zu schalten.</string>
+    <string>MacCharge steuert deine Smart-Steckdose im lokalen Netzwerk und stellt den HomeKit-Sensor „Mac aktiv“ bereit.</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>MacCharge führt Kurzbefehle aus, um deine HomeKit-Steckdose zu schalten.</string>
     <key>NSHumanReadableCopyright</key>

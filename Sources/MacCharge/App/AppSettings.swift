@@ -83,6 +83,11 @@ final class AppSettings: ObservableObject {
     /// Optionaler eigener Umschalt-Kurzbefehl für Herunterfahren/Neustart/Abmelden (z. B. „MacCharge ausschalten“).
     /// Leer = normale Steckdosen-Steuerung. Wird nur bei Netzbetrieb ausgeführt.
     @Published var shutdownShortcut: String { didSet { d.set(shutdownShortcut, forKey: "shutdownShortcut") } }
+
+    // MARK: HomeKit-Sensor „Mac aktiv“
+    @Published var homeKitEnabled: Bool { didSet { d.set(homeKitEnabled, forKey: "homeKitEnabled") } }
+    /// Im Ruhezustand „inaktiv“ melden (nach dem Aufwachen wieder „aktiv“).
+    @Published var homeKitSleepInactive: Bool { didSet { d.set(homeKitSleepInactive, forKey: "homeKitSleepInactive") } }
     @Published var lowerLimit: Int { didSet { d.set(lowerLimit, forKey: "lowerLimit") } }
     @Published var upperLimit: Int { didSet { d.set(upperLimit, forKey: "upperLimit") } }
 
@@ -127,6 +132,8 @@ final class AppSettings: ObservableObject {
             "offOnShutdown": true,
             "offOnSleep": true,
             "shutdownShortcut": "",
+            "homeKitEnabled": true,
+            "homeKitSleepInactive": true,
             "lowerLimit": 20,
             "upperLimit": 85,
             "backend": PlugBackend.shortcuts.rawValue,
@@ -158,6 +165,8 @@ final class AppSettings: ObservableObject {
         offOnShutdown = d.bool(forKey: "offOnShutdown")
         offOnSleep = d.bool(forKey: "offOnSleep")
         shutdownShortcut = d.string(forKey: "shutdownShortcut") ?? ""
+        homeKitEnabled = d.bool(forKey: "homeKitEnabled")
+        homeKitSleepInactive = d.bool(forKey: "homeKitSleepInactive")
         lowerLimit = d.integer(forKey: "lowerLimit")
         upperLimit = d.integer(forKey: "upperLimit")
         backend = PlugBackend(rawValue: d.string(forKey: "backend") ?? "") ?? .shortcuts

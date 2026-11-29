@@ -50,11 +50,13 @@ final class PowerActionController: ObservableObject {
 
     private let settings: AppSettings
     private let charger: ChargeController
+    private let homeKit: HomeKitSensor
     private var disarmWork: DispatchWorkItem?
 
-    init(settings: AppSettings, charger: ChargeController) {
+    init(settings: AppSettings, charger: ChargeController, homeKit: HomeKitSensor) {
         self.settings = settings
         self.charger = charger
+        self.homeKit = homeKit
     }
 
     /// Klick auf einen Button im Power-Widget.
@@ -93,6 +95,7 @@ final class PowerActionController: ObservableObject {
                 self.status = nil
                 self.running = nil
                 self.shutdownTask = nil
+                if self.settings.homeKitEnabled { await self.homeKit.setActive(true) }
                 let alert = NSAlert()
                 alert.messageText = "„\(action.title)“ konnte nicht ausgeführt werden"
                 alert.informativeText = "Bitte MacCharge unter Systemeinstellungen → Datenschutz & Sicherheit → Automation erlauben, „System Events“ zu steuern.\n\n\(error)"
@@ -111,14 +114,20 @@ final class PowerActionController: ObservableObject {
     /// Strom aus beim Herunterfahren – wird von allen Auslösern gemeinsam genutzt.
     func startShutdownSwitchOff(trigger: String) {
         guard shutdownTask == nil else { return }
-        guard settings.offOnShutdown else {
-            Log.info("Abschalten beim Herunterfahren ist in den Einstellungen deaktiviert")
-            shutdownTask = Task {}
-            return
-        }
         let charger = self.charger
+        let homeKit = self.homeKit
+        let settings = self.settings
         shutdownTask = Task { @MainActor in
-            await charger.switchOffForPowerEvent(reason: "\(trigger) → Strom aus", timeout: 20, shutdown: true)
+            // 1) HomeKit: „Mac inaktiv“ melden, solange das Netzwerk noch läuft
+            if settings.homeKitEnabled {
+                await homeKit.setActive(false)
+            }
+            // 2) Strom aus
+            if settings.offOnShutdown {
+                await charger.switchOffForPowerEvent(reason: "\(trigger) → Strom aus", timeout: 20, shutdown: true)
+            } else {
+                Log.info("Abschalten beim Herunterfahren ist in den Einstellungen deaktiviert")
+            }
         }
     }
 

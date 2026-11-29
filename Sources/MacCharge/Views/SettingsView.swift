@@ -8,6 +8,7 @@ struct SettingsView: View {
         TabView {
             ChargingSettings().tabItem { Label("Laden", systemImage: "battery.75") }
             PlugSettings().tabItem { Label("Steckdose", systemImage: "powerplug") }
+            HomeKitSettings().tabItem { Label("HomeKit", systemImage: "homekit") }
             WarningSettings().tabItem { Label("Warnungen", systemImage: "exclamationmark.triangle") }
             GeneralSettings().tabItem { Label("Allgemein", systemImage: "gearshape") }
             UpdateSettings().tabItem {
@@ -15,7 +16,7 @@ struct SettingsView: View {
             }
         }
         .padding(16)
-        .frame(width: 520, height: 470)
+        .frame(width: 600, height: 500)
     }
 }
 
@@ -303,6 +304,80 @@ private struct UpdateSettings: View {
         case .downloading(let p): ProgressView("Lade herunter …", value: p)
         case .installing: HStack { ProgressView().controlSize(.small); Text("Installiere – MacCharge startet gleich neu …") }
         case .failed(let msg): Text("‼️ \(msg)").foregroundStyle(.red)
+        }
+    }
+}
+
+// MARK: - HomeKit
+
+private struct HomeKitSettings: View {
+    @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var homeKit: HomeKitSensor
+    @State private var confirmReset = false
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("HomeKit-Sensor „Mac aktiv“ bereitstellen", isOn: $settings.homeKitEnabled)
+                Toggle("Im Ruhezustand „inaktiv“ melden", isOn: $settings.homeKitSleepInactive)
+                    .disabled(!settings.homeKitEnabled)
+            } header: {
+                Text("Sensor")
+            } footer: {
+                Text("MacCharge erscheint in HomeKit als Belegungssensor „Mac aktiv“: belegt, solange MacCharge läuft – nicht belegt bei Aus, Neustart und Abmelden (vor dem Ausschalten) sowie im Ruhezustand. Ideal als Auslöser in Controller für HomeKit (z. B. Licht 1 Minute später aus).")
+                    .foregroundStyle(.secondary)
+            }
+
+            if settings.homeKitEnabled {
+                Section("Status") {
+                    LabeledContent("Sensor", value: homeKit.isActive ? "Mac aktiv (belegt)" : "Mac inaktiv")
+                    LabeledContent("Kopplung", value: homeKit.isPaired
+                                   ? "Gekoppelt (\(homeKit.controllers) Gerät\(homeKit.controllers == 1 ? "" : "e"))"
+                                   : "Noch nicht hinzugefügt")
+                    LabeledContent("Verbunden", value: "\(homeKit.connected)")
+                }
+
+                if !homeKit.isPaired {
+                    Section {
+                        HStack(alignment: .center, spacing: 20) {
+                            if let qr = homeKit.qrImage {
+                                Image(nsImage: qr)
+                                    .interpolation(.none)
+                                    .resizable()
+                                    .frame(width: 140, height: 140)
+                                    .padding(6)
+                                    .background(Color.white)
+                                    .cornerRadius(8)
+                            }
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Setup-Code").font(.caption).foregroundStyle(.secondary)
+                                Text(homeKit.setupCode)
+                                    .font(.system(size: 26, weight: .semibold, design: .monospaced))
+                                    .textSelection(.enabled)
+                                Text("Home-App → + → Gerät hinzufügen → QR-Code scannen oder „Weitere Optionen“ → „MacCharge“ wählen und den Code eingeben.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    } header: {
+                        Text("Zu HomeKit hinzufügen")
+                    }
+                }
+
+                Section {
+                    Button("Kopplung zurücksetzen …", role: .destructive) { confirmReset = true }
+                } footer: {
+                    Text("Entfernt alle Kopplungen und erzeugt einen neuen Code. Danach das alte Gerät „Mac“ auch in der Home-App löschen und neu hinzufügen.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .alert("Kopplung zurücksetzen?", isPresented: $confirmReset) {
+            Button("Zurücksetzen", role: .destructive) { homeKit.resetPairing() }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Automationen, die den Sensor „Mac aktiv“ verwenden, müssen danach neu eingerichtet werden.")
         }
     }
 }

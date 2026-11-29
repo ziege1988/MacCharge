@@ -8,7 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var monitor = SystemMonitor(settings: settings)
     private(set) lazy var charger = ChargeController(settings: settings, monitor: monitor)
     private(set) lazy var updater = UpdateManager(settings: settings)
-    private(set) lazy var powerActions = PowerActionController(settings: settings, charger: charger)
+    private(set) lazy var homeKit = HomeKitSensor(settings: settings)
+    private(set) lazy var powerActions = PowerActionController(settings: settings, charger: charger, homeKit: homeKit)
     private var powerWidget: PowerWidgetWindow?
 
     private var widget: WidgetWindow?
@@ -31,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitor.start()
         charger.start()
         updater.start()
+        if settings.homeKitEnabled { homeKit.start() }
         LaunchAtLogin.apply(settings.launchAtLogin)
 
         setupWidget()
@@ -52,6 +54,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { done(); return }
                 let b = self.monitor.battery
                 Log.info("Ruhezustand angekündigt (Netzbetrieb=\(b.externalPower), Akku \(b.percent) %)")
+                if self.settings.homeKitEnabled && self.settings.homeKitSleepInactive {
+                    await self.homeKit.setActive(false)
+                }
                 // Nicht abschalten, wenn der Akku ohnehin niedrig ist – sonst wacht man mit leerem Akku auf
                 if self.settings.offOnSleep, b.externalPower, b.percent > self.settings.lowerLimit {
                     await self.charger.switchOffForPowerEvent(reason: "Ruhezustand → Strom aus", timeout: 15)
@@ -63,6 +68,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 Log.info("Aufgewacht – Automatik prüft neu")
                 self?.charger.didWake()
+                if let self, self.settings.homeKitEnabled {
+                    // kurz warten, bis das WLAN wieder verbunden ist
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    await self.homeKit.setActive(true)
+                }
             }
         }
         powerEvents.start()
@@ -219,6 +229,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .environmentObject(charger)
                 .environmentObject(updater)
                 .environmentObject(monitor)
+                .environmentObject(homeKit)
             let controller = NSHostingController(rootView: view)
             let window = NSWindow(contentViewController: controller)
             window.title = "MacCharge Einstellungen"
@@ -309,6 +320,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] show in
                 show ? self?.powerWidget?.orderFrontRegardless() : self?.powerWidget?.orderOut(nil)
             }
+            .store(in: &cancellables)
+        settings.$homeKitEnabled
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] on in on ? self?.homeKit.start() : self?.homeKit.stop() }
             .store(in: &cancellables)
         settings.$launchAtLogin
             .dropFirst()
