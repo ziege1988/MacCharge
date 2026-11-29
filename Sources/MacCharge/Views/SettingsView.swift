@@ -3,17 +3,19 @@ import AppKit
 
 struct SettingsView: View {
     @EnvironmentObject var updater: UpdateManager
+    /// Start-Tab; MACCHARGE_TEST_SETTINGS_TAB nur für automatisierte Screenshots.
+    @State private var tab = ProcessInfo.processInfo.environment["MACCHARGE_TEST_SETTINGS_TAB"] ?? "laden"
 
     var body: some View {
-        TabView {
-            ChargingSettings().tabItem { Label("Laden", systemImage: "battery.75") }
-            PlugSettings().tabItem { Label("Steckdose", systemImage: "powerplug") }
-            HomeKitSettings().tabItem { Label("HomeKit", systemImage: "homekit") }
-            WarningSettings().tabItem { Label("Warnungen", systemImage: "exclamationmark.triangle") }
-            GeneralSettings().tabItem { Label("Allgemein", systemImage: "gearshape") }
+        TabView(selection: $tab) {
+            ChargingSettings().tabItem { Label("Laden", systemImage: "battery.75") }.tag("laden")
+            PlugSettings().tabItem { Label("Steckdose", systemImage: "powerplug") }.tag("steckdose")
+            HomeKitSettings().tabItem { Label("HomeKit", systemImage: "homekit") }.tag("homekit")
+            WarningSettings().tabItem { Label("Warnungen", systemImage: "exclamationmark.triangle") }.tag("warnungen")
+            GeneralSettings().tabItem { Label("Allgemein", systemImage: "gearshape") }.tag("allgemein")
             UpdateSettings().tabItem {
                 Label(updater.updateAvailable ? "Update ●" : "Updates", systemImage: "arrow.down.circle")
-            }
+            }.tag("updates")
         }
         .padding(16)
         .frame(width: 600, height: 500)
