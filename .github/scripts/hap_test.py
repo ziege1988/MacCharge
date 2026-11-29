@@ -61,7 +61,14 @@ def run_for(cmd, seconds):
 
 class Plain:
     def __init__(self, port):
-        self.s = socket.create_connection(("127.0.0.1", port), timeout=30)
+        for attempt in range(15):  # Server startet nach einem Bonjour-Aussetzer neu (gleicher Port)
+            try:
+                self.s = socket.create_connection(("127.0.0.1", port), timeout=30)
+                break
+            except ConnectionRefusedError:
+                if attempt == 14:
+                    raise
+                time.sleep(1)
         self.buf = b""
 
     def request(self, method, path, body=b"", ctype="application/pairing+tlv8"):
@@ -145,9 +152,21 @@ print("▶︎ HomeKit-Test", flush=True)
 port, name = wait_for_port()
 check(port > 0, f"Server läuft auf Port {port} als „{name}“")
 
-browse = run_for(["dns-sd", "-B", "_hap._tcp", "local."], 4)
+def bonjour(want):
+    for _ in range(4):  # mDNSResponder auf CI-Runnern ist manchmal kurz nicht bereit
+        out = run_for(["dns-sd", "-L", name, "_hap._tcp", "local."], 4)
+        if want in out:
+            return out
+    return out
+
+
+browse = ""
+for _ in range(4):
+    browse = run_for(["dns-sd", "-B", "_hap._tcp", "local."], 4)
+    if name in browse:
+        break
 check(name in browse, "Bonjour: Dienst _hap._tcp sichtbar")
-lookup = run_for(["dns-sd", "-L", name, "_hap._tcp", "local."], 4)
+lookup = bonjour("sf=1")
 print("    " + " ".join(lookup.split())[-260:], flush=True)
 check("sf=1" in lookup and "ci=10" in lookup and "md=MacCharge" in lookup, "Bonjour-TXT: ungekoppelt, Kategorie Sensor")
 
@@ -161,7 +180,7 @@ check(pairing and pairing.get("AccessoryPairingID"), f"Kopplung erfolgreich ({ti
 conn.s.close()
 
 time.sleep(1)
-lookup = run_for(["dns-sd", "-L", name, "_hap._tcp", "local."], 4)
+lookup = bonjour("sf=0")
 check("sf=0" in lookup, "Bonjour-TXT nach Kopplung: sf=0")
 
 # --- Verschlüsselte Sitzung ---

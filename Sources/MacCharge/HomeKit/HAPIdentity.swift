@@ -16,6 +16,8 @@ struct HAPIdentity: Codable {
     var setupID: String           // 4 Zeichen für den QR-Code
     var pairings: [Pairing]
     var configNumber: Int
+    /// Einmal gewählter TCP-Port – bleibt auch nach Neustarts gleich, damit HomeKit-Geräte sofort wiederfinden.
+    var port: UInt16? = nil
 
     var signingKey: Curve25519.Signing.PrivateKey {
         (try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKey)) ?? Curve25519.Signing.PrivateKey()

@@ -53,19 +53,33 @@ final class HAPServer {
         do {
             let parameters = NWParameters.tcp
             parameters.allowLocalEndpointReuse = true
-            let listener = try NWListener(using: parameters)
+            // Gespeicherten Port wiederverwenden (sonst einen freien wählen)
+            let listener: NWListener
+            if let saved = identity.port, let port = NWEndpoint.Port(rawValue: saved),
+               let fixed = try? NWListener(using: parameters, on: port) {
+                listener = fixed
+            } else {
+                listener = try NWListener(using: parameters)
+            }
             listener.service = makeService()
             listener.newConnectionHandler = { [weak self] nw in self?.accept(nw) }
             listener.stateUpdateHandler = { [weak self] state in
                 guard let self else { return }
                 switch state {
                 case .ready:
+                    if let port = listener.port?.rawValue, self.identity.port != port {
+                        self.identity.port = port
+                        self.identity.save()
+                    }
                     Log.info("HomeKit: Server bereit auf Port \(listener.port?.rawValue ?? 0) als „\(self.bonjourName)“ (gekoppelt: \(self.identity.isPaired))")
                     self.notifyState()
                 case .failed(let error):
-                    Log.info("HomeKit: Server-Fehler \(error) – Neustart in 5 s")
+                    Log.info("HomeKit: Server-Fehler \(error) – Neustart in 1 s (gleicher Port)")
                     listener.cancel()
-                    self.queue.asyncAfter(deadline: .now() + 5) { self.startListener() }
+                    if self.listener === listener { self.listener = nil }
+                    self.queue.asyncAfter(deadline: .now() + 1) {
+                        if self.listener == nil { self.startListener() }
+                    }
                 default:
                     break
                 }
