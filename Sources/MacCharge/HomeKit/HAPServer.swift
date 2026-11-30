@@ -28,6 +28,7 @@ final class HAPServer {
     private let firmware: String
     private var setupInProgress: ObjectIdentifier?
     private var failedSetupAttempts = 0
+    private var listenerFailures = 0
 
     init(identity: HAPIdentity, accessoryName: String, firmware: String) {
         self.identity = identity
@@ -79,6 +80,7 @@ final class HAPServer {
                 guard let self else { return }
                 switch state {
                 case .ready:
+                    self.listenerFailures = 0
                     if let port = listener.port?.rawValue, self.identity.port != port {
                         self.identity.port = port
                         self.identity.save()
@@ -90,6 +92,12 @@ final class HAPServer {
                     DispatchQueue.main.async { self.onAdvertisedChange?(false) }
                     listener.cancel()
                     if self.listener === listener { self.listener = nil }
+                    // Port dauerhaft belegt (z. B. von einem anderen Programm)? Dann einen neuen wählen.
+                    self.listenerFailures += 1
+                    if self.listenerFailures >= 10 {
+                        self.identity.port = nil
+                        self.listenerFailures = 0
+                    }
                     self.queue.asyncAfter(deadline: .now() + 1) {
                         if self.listener == nil { self.startListener() }
                     }

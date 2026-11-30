@@ -88,6 +88,8 @@ final class AppSettings: ObservableObject {
     @Published var homeKitEnabled: Bool { didSet { d.set(homeKitEnabled, forKey: "homeKitEnabled") } }
     /// Im Ruhezustand „inaktiv“ melden (nach dem Aufwachen wieder „aktiv“).
     @Published var homeKitSleepInactive: Bool { didSet { d.set(homeKitSleepInactive, forKey: "homeKitSleepInactive") } }
+    /// Eine gemeinsame HomeKit-Kopplung für alle Benutzer dieses Macs (/Users/Shared/MacCharge).
+    @Published var homeKitShared: Bool { didSet { d.set(homeKitShared, forKey: "homeKitShared") } }
     @Published var lowerLimit: Int { didSet { d.set(lowerLimit, forKey: "lowerLimit") } }
     @Published var upperLimit: Int { didSet { d.set(upperLimit, forKey: "upperLimit") } }
 
@@ -134,6 +136,7 @@ final class AppSettings: ObservableObject {
             "shutdownShortcut": "",
             "homeKitEnabled": true,
             "homeKitSleepInactive": true,
+            "homeKitShared": true,
             "lowerLimit": 20,
             "upperLimit": 85,
             "backend": PlugBackend.shortcuts.rawValue,
@@ -167,6 +170,7 @@ final class AppSettings: ObservableObject {
         shutdownShortcut = d.string(forKey: "shutdownShortcut") ?? ""
         homeKitEnabled = d.bool(forKey: "homeKitEnabled")
         homeKitSleepInactive = d.bool(forKey: "homeKitSleepInactive")
+        homeKitShared = d.bool(forKey: "homeKitShared")
         lowerLimit = d.integer(forKey: "lowerLimit")
         upperLimit = d.integer(forKey: "upperLimit")
         backend = PlugBackend(rawValue: d.string(forKey: "backend") ?? "") ?? .shortcuts

@@ -53,25 +53,55 @@ struct HAPIdentity: Codable {
 
     // MARK: Speicher
 
-    static var fileURL: URL {
-        if let override = ProcessInfo.processInfo.environment["MACCHARGE_HAP_STORE"] {
-            return URL(fileURLWithPath: override)
-        }
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("MacCharge/homekit.json")
+    /// Pro Benutzer (alt) bzw. gemeinsam für alle Benutzer dieses Macs.
+    static let userURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("MacCharge/homekit.json")
+    static let sharedURL = URL(fileURLWithPath: "/Users/Shared/MacCharge/homekit.json")
+
+    static var testOverride: URL? {
+        ProcessInfo.processInfo.environment["MACCHARGE_HAP_STORE"].map { URL(fileURLWithPath: $0) }
     }
 
-    static func load() -> HAPIdentity? {
-        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+    static var isShared: Bool {
+        testOverride == nil && (UserDefaults.standard.object(forKey: "homeKitShared") as? Bool ?? true)
+    }
+
+    static var fileURL: URL { testOverride ?? (isShared ? sharedURL : userURL) }
+
+    private static func read(_ url: URL) -> HAPIdentity? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(HAPIdentity.self, from: data)
+    }
+
+    /// Lädt die Identität. Im gemeinsamen Modus wird eine bereits gekoppelte Identität eines
+    /// Benutzers übernommen, falls die gemeinsame noch nicht gekoppelt ist – so muss nur einmal gekoppelt werden.
+    static func load() -> HAPIdentity? {
+        guard isShared else { return read(fileURL) }
+        let shared = read(sharedURL)
+        let user = read(userURL)
+        if let user, user.isPaired, !(shared?.isPaired ?? false) {
+            Log.info("HomeKit: Bestehende Kopplung für alle Benutzer übernommen")
+            user.save()
+            return user
+        }
+        if let shared { return shared }
+        if let user { user.save(); return user }
+        return nil
     }
 
     func save() {
         do {
             let url = Self.fileURL
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let fm = FileManager.default
+            let shared = url == Self.sharedURL
+            let dir = url.deletingLastPathComponent()
+            if !fm.fileExists(atPath: dir.path) {
+                try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                // Gemeinsamer Ordner muss für alle Benutzer beschreibbar sein
+                if shared { try? fm.setAttributes([.posixPermissions: 0o777], ofItemAtPath: dir.path) }
+            }
             try JSONEncoder().encode(self).write(to: url, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            try? fm.setAttributes([.posixPermissions: shared ? 0o666 : 0o600], ofItemAtPath: url.path)
         } catch {
             Log.info("HomeKit: Identität konnte nicht gespeichert werden: \(error.localizedDescription)")
         }
