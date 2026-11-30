@@ -11,6 +11,8 @@ final class HomeKitSensor: ObservableObject {
     @Published private(set) var connected = 0
     /// Bonjour-Anmeldung aktiv (sonst findet die Home-App MacCharge nicht).
     @Published private(set) var isAdvertised = false
+    /// false = ein anderer Benutzer ist gerade aktiv und stellt den Sensor bereit.
+    @Published var isSessionActive = true
     @Published private(set) var isActive = true
     @Published private(set) var setupCode = ""
     @Published private(set) var setupURI = ""
@@ -26,7 +28,7 @@ final class HomeKitSensor: ObservableObject {
     private static var testCode: String? { ProcessInfo.processInfo.environment["MACCHARGE_HAP_TEST_CODE"] }
 
     func start() {
-        guard server == nil else { return }
+        guard server == nil, isSessionActive else { return }
         let identity = HAPIdentity.load() ?? {
             let fresh = HAPIdentity.generate(setupCode: Self.testCode)
             fresh.save()

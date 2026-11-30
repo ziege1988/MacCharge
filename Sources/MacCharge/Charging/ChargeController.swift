@@ -33,6 +33,8 @@ final class ChargeController: ObservableObject {
     /// Nach endgültig fehlgeschlagenem Schalten: Automatik ruht, bis sich das Netzteilsignal
     /// ändert oder manuell geschaltet wird (verhindert Dauer-Umschalten, z. B. bei abgezogenem Kabel).
     @Published private(set) var faultLock: Bool?
+    /// Andere Benutzersitzung ist aktiv (schneller Benutzerwechsel): diese Instanz schaltet nicht.
+    @Published var isSuspended = false
 
     static let manualHoldMinutes: Double = 30
     private static let verifyAfter: TimeInterval = 15
@@ -122,7 +124,7 @@ final class ChargeController: ObservableObject {
     // MARK: Regelkreis
 
     func evaluate() async {
-        guard !busy else { return }
+        guard !busy, !isSuspended else { return }
         let battery = monitor.battery
         await refreshPlugStatus(battery: battery)
 

@@ -17,6 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var cancellables = Set<AnyCancellable>()
     private let powerEvents = PowerEvents()
+    /// Ist dieser Benutzer gerade am Bildschirm aktiv? Nur dann wird geschaltet und der HomeKit-Sensor bereitgestellt
+    /// (bei mehreren angemeldeten Benutzern läuft MacCharge mehrfach – sonst würde doppelt umgeschaltet).
+    private var isSessionActive = AppDelegate.consoleSessionActive()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         settings.normalizeLimits()
@@ -30,9 +33,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         monitor.start()
+        charger.isSuspended = !isSessionActive
+        homeKit.isSessionActive = isSessionActive
         charger.start()
         updater.start()
         if settings.homeKitEnabled { homeKit.start() }
+        setupSessionObservers()
         LaunchAtLogin.apply(settings.launchAtLogin)
 
         setupWidget()
@@ -40,6 +46,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupStatusItem()
         observeSettings()
         setupPowerEvents()
+    }
+
+    // MARK: Mehrere Benutzer (schneller Benutzerwechsel)
+
+    nonisolated static func consoleSessionActive() -> Bool {
+        guard let info = CGSessionCopyCurrentDictionary() as? [String: Any] else { return true }
+        return info["kCGSSessionOnConsoleKey"] as? Bool ?? true
+    }
+
+    private func setupSessionObservers() {
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(sessionBecameActive),
+                           name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(sessionResigned),
+                           name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        if !isSessionActive { Log.info("Anderer Benutzer aktiv – MacCharge pausiert in dieser Sitzung") }
+    }
+
+    @objc private func sessionResigned() {
+        Log.info("Benutzerwechsel: diese Sitzung ist nicht mehr aktiv – Steuerung und HomeKit pausiert")
+        isSessionActive = false
+        charger.isSuspended = true
+        homeKit.isSessionActive = false
+        homeKit.stop()   // Sensorzustand bleibt „aktiv“ – der andere Benutzer übernimmt
+    }
+
+    @objc private func sessionBecameActive() {
+        Log.info("Benutzerwechsel: diese Sitzung ist jetzt aktiv – Steuerung und HomeKit übernommen")
+        isSessionActive = true
+        charger.isSuspended = false
+        homeKit.isSessionActive = true
+        if settings.homeKitEnabled {
+            // dem anderen Benutzer kurz Zeit geben, den Port freizugeben
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self, self.isSessionActive else { return }
+                self.homeKit.start()
+            }
+        }
+        Task { await charger.evaluate() }
     }
 
     // MARK: Herunterfahren & Ruhezustand
@@ -51,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         powerEvents.onWillSleep = { [weak self] done in
             Task { @MainActor in
-                guard let self else { done(); return }
+                guard let self, self.isSessionActive else { done(); return }
                 let b = self.monitor.battery
                 Log.info("Ruhezustand angekündigt (Netzbetrieb=\(b.externalPower), Akku \(b.percent) %)")
                 if self.settings.homeKitEnabled && self.settings.homeKitSleepInactive {
@@ -66,9 +111,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         powerEvents.onDidWake = { [weak self] in
             Task { @MainActor in
+                guard let self, self.isSessionActive else { return }
                 Log.info("Aufgewacht – Automatik prüft neu")
-                self?.charger.didWake()
-                if let self, self.settings.homeKitEnabled {
+                self.charger.didWake()
+                if self.settings.homeKitEnabled {
                     // kurz warten, bis das WLAN wieder verbunden ist
                     try? await Task.sleep(nanoseconds: 3_000_000_000)
                     await self.homeKit.setActive(true)
@@ -81,7 +127,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Erstes Signal beim Herunterfahren/Neustart/Abmelden: sofort abschalten, solange
     /// WLAN, Home-Dienste und Kurzbefehle noch laufen.
     @objc private func willPowerOff(_ note: Notification) {
-        Log.info("macOS meldet: Herunterfahren / Neustart / Abmelden")
+        Log.info("macOS meldet: Herunterfahren / Neustart / Abmelden (aktive Sitzung: \(isSessionActive))")
+        guard isSessionActive else { return }
         powerActions.startShutdownSwitchOff(trigger: "Herunterfahren")
     }
 
@@ -89,7 +136,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let reason = Self.quitReason()
         Log.info("Beenden angefordert (Grund: \(reason ?? "MacCharge beenden"))")
         // Nur beim Herunterfahren/Neustart/Abmelden – nicht beim normalen Beenden oder bei Updates
-        if let reason { powerActions.startShutdownSwitchOff(trigger: reason) }
+        // Nur die aktive Sitzung schaltet – sonst würden mehrere Benutzer doppelt umschalten
+        if let reason, isSessionActive { powerActions.startShutdownSwitchOff(trigger: reason) }
         guard let task = powerActions.shutdownTask else { return .terminateNow }
         Task { @MainActor in
             await task.value
@@ -319,6 +367,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .dropFirst()
             .sink { [weak self] show in
                 show ? self?.powerWidget?.orderFrontRegardless() : self?.powerWidget?.orderOut(nil)
+            }
+            .store(in: &cancellables)
+        settings.$homeKitShared
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.settings.homeKitEnabled else { return }
+                self.homeKit.stop()
+                self.homeKit.start()
             }
             .store(in: &cancellables)
         settings.$homeKitEnabled

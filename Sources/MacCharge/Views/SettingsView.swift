@@ -323,6 +323,9 @@ private struct HomeKitSettings: View {
                 Toggle("HomeKit-Sensor „Mac aktiv“ bereitstellen", isOn: $settings.homeKitEnabled)
                 Toggle("Im Ruhezustand „inaktiv“ melden", isOn: $settings.homeKitSleepInactive)
                     .disabled(!settings.homeKitEnabled)
+                Toggle("Eine Kopplung für alle Benutzer dieses Macs", isOn: $settings.homeKitShared)
+                    .disabled(!settings.homeKitEnabled)
+                    .help("Alle Benutzerkonten teilen sich dasselbe HomeKit-Gerät – es muss nur einmal gekoppelt werden.")
             } header: {
                 Text("Sensor")
             } footer: {
@@ -332,6 +335,10 @@ private struct HomeKitSettings: View {
 
             if settings.homeKitEnabled {
                 Section("Status") {
+                    if !homeKit.isSessionActive {
+                        Text("Dieser Benutzer ist gerade nicht aktiv – der Sensor wird vom aktiven Benutzer bereitgestellt.")
+                            .foregroundStyle(.secondary)
+                    }
                     LabeledContent("Sensor", value: homeKit.isActive ? "Mac aktiv (belegt)" : "Mac inaktiv")
                     LabeledContent("Kopplung", value: homeKit.isPaired
                                    ? "Gekoppelt (\(homeKit.controllers) Gerät\(homeKit.controllers == 1 ? "" : "e"))"
