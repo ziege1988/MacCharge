@@ -25,11 +25,24 @@ enum AppInfo {
     }
 }
 
-/// Protokoll: Unified Log + Datei ~/Library/Logs/MacCharge/MacCharge.log (max. ~1 MB, danach .old).
+/// Protokoll: Unified Log + Datei /Users/Shared/MacCharge/MacCharge.log (max. ~1 MB, danach .old).
 /// Wird synchron geschrieben, damit auch Einträge kurz vor dem Herunterfahren sicher auf der Platte landen.
 enum Log {
-    static let fileURL: URL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Logs/MacCharge/MacCharge.log")
+    /// Gemeinsam für alle Benutzer dieses Macs (jede Zeile mit Benutzername) – so steht alles an einer Stelle.
+    /// Im Testbetrieb (MACCHARGE_LOG) bzw. falls der gemeinsame Ordner nicht beschreibbar ist: pro Benutzer.
+    static let fileURL: URL = {
+        if let override = ProcessInfo.processInfo.environment["MACCHARGE_LOG"] { return URL(fileURLWithPath: override) }
+        let shared = URL(fileURLWithPath: "/Users/Shared/MacCharge/MacCharge.log")
+        let fm = FileManager.default
+        let dir = shared.deletingLastPathComponent()
+        if !fm.fileExists(atPath: dir.path) {
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? fm.setAttributes([.posixPermissions: 0o777], ofItemAtPath: dir.path)
+        }
+        if fm.isWritableFile(atPath: dir.path) { return shared }
+        return fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/MacCharge/MacCharge.log")
+    }()
+    private static let user = NSUserName()
     private static let queue = DispatchQueue(label: "maccharge.log")
     private static let formatter: DateFormatter = {
         let f = DateFormatter()
@@ -39,7 +52,7 @@ enum Log {
 
     static func info(_ message: String) {
         NSLog("[MacCharge] %@", message)
-        let line = "\(formatter.string(from: Date()))  \(message)\n"
+        let line = "\(formatter.string(from: Date()))  [\(user)]  \(message)\n"
         queue.sync {
             let fm = FileManager.default
             try? fm.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -48,7 +61,11 @@ enum Log {
                 try? fm.removeItem(at: old)
                 try? fm.moveItem(at: fileURL, to: old)
             }
-            if !fm.fileExists(atPath: fileURL.path) { fm.createFile(atPath: fileURL.path, contents: nil) }
+            if !fm.fileExists(atPath: fileURL.path) {
+                // für alle Benutzer beschreibbar, damit beide Konten in dieselbe Datei schreiben können
+                fm.createFile(atPath: fileURL.path, contents: nil, attributes: [.posixPermissions: 0o666])
+                try? fm.setAttributes([.posixPermissions: 0o666], ofItemAtPath: fileURL.path)
+            }
             if let handle = try? FileHandle(forWritingTo: fileURL) {
                 handle.seekToEndOfFile()
                 handle.write(Data(line.utf8))

@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Herunterfahren & Ruhezustand
 
     private func setupPowerEvents() {
-        Log.info("MacCharge \(AppInfo.version) gestartet")
+        Log.info("MacCharge \(AppInfo.version) gestartet (Sitzung aktiv: \(isSessionActive))")
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(willPowerOff(_:)),
                                                           name: NSWorkspace.willPowerOffNotification, object: nil)
 
