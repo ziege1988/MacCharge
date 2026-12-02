@@ -143,11 +143,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         Task { @MainActor in
             if let reason, systemQuit {
-                // 1) „Mac inaktiv“ nur beim Ausschalten – Abmelden und Neustart lassen den Sensor auf „aktiv“
-                if reason == "Herunterfahren" { self.powerActions.reportShutdownInactive() }
-                await self.powerActions.presenceTask?.value
-                // 2) danach Strom aus (läuft nur einmal, auch wenn das Power-Widget schon geschaltet hat)
+                // 1) zuerst Strom aus und abwarten (läuft nur einmal, auch wenn das Power-Widget schon geschaltet hat)
                 self.powerActions.startShutdownSwitchOff(trigger: reason)
+                await self.powerActions.shutdownTask?.value
+                // 2) danach „Mac inaktiv“ – nur beim Ausschalten, nicht bei Abmelden/Neustart
+                if reason == "Herunterfahren" { self.powerActions.reportShutdownInactive() }
             }
             await self.powerActions.presenceTask?.value
             await self.powerActions.shutdownTask?.value

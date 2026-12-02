@@ -264,11 +264,11 @@ final class ChargeController: ObservableObject {
 
         // Erst weitermachen, wenn der Mac wirklich „kein Netzteil“ meldet – sonst ginge der
         // Schaltbefehl beim sofortigen Ausschalten womöglich verloren.
-        let confirmed = finished ? await waitForPowerLoss(seconds: 8) : nil
+        let confirmed = finished ? await waitForPowerLoss(seconds: 20) : nil
         let note: String
         switch confirmed {
         case .some(let seconds): note = String(format: "Strom weg nach %.1f s ✓", seconds)
-        case .none: note = finished ? "Strom nach 8 s noch da ‼️" : "nicht bestätigt"
+        case .none: note = finished ? "Strom nach 20 s noch da ‼️" : "nicht bestätigt"
         }
         lastAction = "\(Self.timeFormatter.string(from: Date())) · \(reason) · \(note)"
         Log.info("\(reason): \(note)")
