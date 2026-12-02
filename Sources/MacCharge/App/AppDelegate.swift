@@ -38,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         charger.start()
         updater.start()
         if settings.homeKitEnabled { homeKit.start() }
+        if isSessionActive, !settings.webhookActive.isEmpty {
+            Task { _ = await PresenceWebhook.call(settings.webhookActive, label: "Mac aktiv (Start)") }
+        }
         setupSessionObservers()
         LaunchAtLogin.apply(settings.launchAtLogin)
 
@@ -99,7 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self, self.isSessionActive else { done(); return }
                 let b = self.monitor.battery
                 Log.info("Ruhezustand angekündigt (Netzbetrieb=\(b.externalPower), Akku \(b.percent) %)")
-                if self.settings.homeKitEnabled && self.settings.homeKitSleepInactive {
+                if self.settings.homeKitSleepInactive {
                     await self.homeKit.setActive(false)
                 }
                 // Nicht abschalten, wenn der Akku ohnehin niedrig ist – sonst wacht man mit leerem Akku auf
@@ -114,11 +117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self, self.isSessionActive else { return }
                 Log.info("Aufgewacht – Automatik prüft neu")
                 self.charger.didWake()
-                if self.settings.homeKitEnabled {
-                    // kurz warten, bis das WLAN wieder verbunden ist
-                    try? await Task.sleep(nanoseconds: 3_000_000_000)
-                    await self.homeKit.setActive(true)
-                }
+                // kurz warten, bis das WLAN wieder verbunden ist
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                await self.homeKit.setActive(true)
             }
         }
         powerEvents.start()
@@ -137,9 +138,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.info("Beenden angefordert (Grund: \(reason ?? "MacCharge beenden"))")
         // Nur beim Herunterfahren/Neustart/Abmelden – nicht beim normalen Beenden oder bei Updates
         // Nur die aktive Sitzung schaltet – sonst würden mehrere Benutzer doppelt umschalten
-        if let reason, isSessionActive { powerActions.startShutdownSwitchOff(trigger: reason) }
-        guard let task = powerActions.shutdownTask else { return .terminateNow }
+        if let reason, isSessionActive {
+            // „Mac inaktiv“ nur beim Ausschalten – Abmelden und Neustart lassen den Sensor auf „aktiv“
+            if reason == "Herunterfahren" { powerActions.reportShutdownInactive() }
+            powerActions.startShutdownSwitchOff(trigger: reason)
+        }
+        let presence = powerActions.presenceTask
+        guard let task = powerActions.shutdownTask else {
+            guard let presence else { return .terminateNow }
+            Task { @MainActor in
+                await presence.value
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
+        }
         Task { @MainActor in
+            await presence?.value
             await task.value
             Log.info("Bereit zum Beenden")
             NSApp.reply(toApplicationShouldTerminate: true)

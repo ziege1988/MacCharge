@@ -72,14 +72,20 @@ final class HomeKitSensor: ObservableObject {
     }
 
     /// Setzt „Mac aktiv“ und wartet, bis die Meldung an alle HomeKit-Geräte verschickt ist (max. 3 s).
+    /// Meldet zusätzlich per Webhook (z. B. Trigger-URL eines Controller-Workflows), falls eingerichtet.
     func setActive(_ active: Bool) async {
         isActive = active
-        guard let server else { return }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            server.setOccupied(active) { continuation.resume() }
+        // Webhook und HomeKit parallel, damit beim Ausschalten keine Zeit verloren geht
+        let url = active ? settings.webhookActive : settings.webhookInactive
+        async let hook: String = PresenceWebhook.call(url, label: active ? "Mac aktiv" : "Mac inaktiv")
+        if let server, settings.homeKitEnabled {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                server.setOccupied(active) { continuation.resume() }
+            }
+            // kleiner Puffer, damit die Steuerzentrale die Meldung sicher verarbeitet
+            if !active { try? await Task.sleep(nanoseconds: 700_000_000) }
         }
-        // kleiner Puffer, damit die Steuerzentrale die Meldung sicher verarbeitet
-        if !active { try? await Task.sleep(nanoseconds: 700_000_000) }
+        _ = await hook
     }
 
     /// Entfernt alle Kopplungen und erzeugt eine neue Identität (neuer Code, neues Gerät für HomeKit).
