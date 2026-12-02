@@ -157,7 +157,7 @@ final class HAPConnection {
                 writeKey = session.write
                 controllerID = session.controllerID
                 isAdmin = session.admin
-                server.sessionEstablished()
+                server.sessionEstablished(self)
             }
         }
     }

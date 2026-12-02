@@ -43,7 +43,7 @@ jobs:
           "$RUNNER_TEMP/hapenv/bin/pip" install --quiet aiohomekit==4.0.1
           LOG="$HOME/Library/Logs/MacCharge/MacCharge.log"
           rm -f "$LOG"
-          open --env MACCHARGE_DEMO=1 --env MACCHARGE_HAP_TEST_CODE=031-45-154 \
+          open --env MACCHARGE_DEMO=1 --env MACCHARGE_HAP_TEST_CODE=031-45-154 --env MACCHARGE_LOG="$LOG" \
                --env MACCHARGE_HAP_STORE="$RUNNER_TEMP/hap-test.json" --env MACCHARGE_TEST_HAP_TOGGLE=1 dist/MacCharge.app
           set +e
           "$RUNNER_TEMP/hapenv/bin/python" .github/scripts/hap_test.py "$LOG" 031-45-154

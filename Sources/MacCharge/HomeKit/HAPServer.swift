@@ -143,8 +143,12 @@ final class HAPServer {
         connections[key] = connection
         connection.onClose = { [weak self] in
             guard let self else { return }
+            let wasVerified = connection.isVerified
             self.connections[key] = nil
             if self.setupInProgress == key { self.setupInProgress = nil }
+            if wasVerified {
+                Log.info("HomeKit: Verbindung getrennt (\(connection.controllerID?.prefix(8) ?? "?")…) – Abonnenten: \(self.subscriberCount)")
+            }
             self.notifyState()
         }
         connection.start()
@@ -352,8 +356,14 @@ final class HAPServer {
     }
 
     /// Wird von der Verbindung aufgerufen, sobald die verschlüsselte Sitzung aktiv ist.
-    func sessionEstablished() {
+    func sessionEstablished(_ connection: HAPConnection) {
+        let total = connections.values.filter { $0.isVerified }.count
+        Log.info("HomeKit: Gerät verbunden (\(connection.controllerID?.prefix(8) ?? "?")…) – verbunden: \(total), Abonnenten: \(subscriberCount)")
         notifyState()
+    }
+
+    private var subscriberCount: Int {
+        connections.values.filter { $0.isVerified && $0.isSubscribed(Self.occupancyIID) }.count
     }
 
     // MARK: Pairings (hinzufügen, entfernen, auflisten)
@@ -496,6 +506,7 @@ final class HAPServer {
             if let ev = item["ev"] as? Bool {
                 if aid == 1 && iid == Self.occupancyIID {
                     connection.setSubscribed(iid, ev)
+                    Log.info("HomeKit: Statusmeldungen \(ev ? "abonniert" : "abbestellt") (\(connection.controllerID?.prefix(8) ?? "?")…) – Abonnenten: \(subscriberCount)")
                 } else {
                     status = -70406
                 }

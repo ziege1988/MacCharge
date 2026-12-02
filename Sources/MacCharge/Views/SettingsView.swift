@@ -235,7 +235,7 @@ private struct GeneralSettings: View {
             } header: {
                 Text("Protokoll")
             } footer: {
-                Text("Alle Schaltvorgänge, Kurzbefehl-Aufrufe sowie Herunterfahren/Ruhezustand werden in ~/Library/Logs/MacCharge/MacCharge.log festgehalten – hilfreich bei der Fehlersuche.")
+                Text("Alle Schaltvorgänge, Kurzbefehl-Aufrufe sowie Herunterfahren/Ruhezustand werden in /Users/Shared/MacCharge/MacCharge.log festgehalten – gemeinsam für alle Benutzer dieses Macs, mit Benutzername in jeder Zeile.")
                     .foregroundStyle(.secondary)
             }
             Section {
