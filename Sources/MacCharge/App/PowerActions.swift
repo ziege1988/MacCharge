@@ -87,13 +87,15 @@ final class PowerActionController: ObservableObject {
                 self.status = action.verb + " …"
             } else {
                 self.status = "Strom aus …"
-                // Nacheinander: erst „Mac inaktiv“ melden, dann Strom aus (parallel ging der Schaltbefehl verloren)
+                // Reihenfolge wie bis 1.4.0: ZUERST Strom aus (und abwarten), DANN „Mac inaktiv“ melden.
+                // Die Sensor-Meldung beschäftigt die Home-Steuerzentrale – davor gesendet blieb der Schaltbefehl hängen.
+                self.startShutdownSwitchOff(trigger: action.title)
+                await self.shutdownTask?.value
                 if action == .shutdown {
+                    self.status = "Mac inaktiv melden …"
                     self.reportShutdownInactive()
                     await self.presenceTask?.value
                 }
-                self.startShutdownSwitchOff(trigger: action.title)
-                await self.shutdownTask?.value
                 self.status = action.verb + " …"
             }
 
