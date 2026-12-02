@@ -90,6 +90,9 @@ final class AppSettings: ObservableObject {
     @Published var homeKitSleepInactive: Bool { didSet { d.set(homeKitSleepInactive, forKey: "homeKitSleepInactive") } }
     /// Eine gemeinsame HomeKit-Kopplung für alle Benutzer dieses Macs (/Users/Shared/MacCharge).
     @Published var homeKitShared: Bool { didSet { d.set(homeKitShared, forKey: "homeKitShared") } }
+    /// URL, die bei „Mac inaktiv“ (Aus/Neustart/Abmelden/Ruhezustand) bzw. „Mac aktiv“ aufgerufen wird.
+    @Published var webhookInactive: String { didSet { d.set(webhookInactive, forKey: "webhookInactive") } }
+    @Published var webhookActive: String { didSet { d.set(webhookActive, forKey: "webhookActive") } }
     @Published var lowerLimit: Int { didSet { d.set(lowerLimit, forKey: "lowerLimit") } }
     @Published var upperLimit: Int { didSet { d.set(upperLimit, forKey: "upperLimit") } }
 
@@ -137,6 +140,8 @@ final class AppSettings: ObservableObject {
             "homeKitEnabled": true,
             "homeKitSleepInactive": true,
             "homeKitShared": true,
+            "webhookInactive": "",
+            "webhookActive": "",
             "lowerLimit": 20,
             "upperLimit": 85,
             "backend": PlugBackend.shortcuts.rawValue,
@@ -171,6 +176,8 @@ final class AppSettings: ObservableObject {
         homeKitEnabled = d.bool(forKey: "homeKitEnabled")
         homeKitSleepInactive = d.bool(forKey: "homeKitSleepInactive")
         homeKitShared = d.bool(forKey: "homeKitShared")
+        webhookInactive = d.string(forKey: "webhookInactive") ?? ""
+        webhookActive = d.string(forKey: "webhookActive") ?? ""
         lowerLimit = d.integer(forKey: "lowerLimit")
         upperLimit = d.integer(forKey: "upperLimit")
         backend = PlugBackend(rawValue: d.string(forKey: "backend") ?? "") ?? .shortcuts

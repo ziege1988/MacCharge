@@ -316,13 +316,13 @@ private struct HomeKitSettings: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var homeKit: HomeKitSensor
     @State private var confirmReset = false
+    @State private var webhookResult = ""
 
     var body: some View {
         Form {
             Section {
                 Toggle("HomeKit-Sensor „Mac aktiv“ bereitstellen", isOn: $settings.homeKitEnabled)
                 Toggle("Im Ruhezustand „inaktiv“ melden", isOn: $settings.homeKitSleepInactive)
-                    .disabled(!settings.homeKitEnabled)
                 Toggle("Eine Kopplung für alle Benutzer dieses Macs", isOn: $settings.homeKitShared)
                     .disabled(!settings.homeKitEnabled)
                     .help("Alle Benutzerkonten teilen sich dasselbe HomeKit-Gerät – es muss nur einmal gekoppelt werden.")
@@ -330,6 +330,31 @@ private struct HomeKitSettings: View {
                 Text("Sensor")
             } footer: {
                 Text("MacCharge erscheint in HomeKit als Belegungssensor „Mac aktiv“: belegt, solange MacCharge läuft – nicht belegt bei Aus, Neustart und Abmelden (vor dem Ausschalten) sowie im Ruhezustand. Ideal als Auslöser in Controller für HomeKit (z. B. Licht 1 Minute später aus).")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                TextField("Bei „Mac inaktiv“ aufrufen", text: $settings.webhookInactive,
+                          prompt: Text("Trigger-URL, z. B. aus Controller für HomeKit"))
+                HStack {
+                    Spacer()
+                    Button("Testen") { Task { webhookResult = await PresenceWebhook.call(settings.webhookInactive, label: "Test inaktiv") } }
+                        .disabled(settings.webhookInactive.isEmpty)
+                }
+                TextField("Bei „Mac aktiv“ aufrufen (optional)", text: $settings.webhookActive)
+                HStack {
+                    Spacer()
+                    Button("Testen") { Task { webhookResult = await PresenceWebhook.call(settings.webhookActive, label: "Test aktiv") } }
+                        .disabled(settings.webhookActive.isEmpty)
+                }
+                if !webhookResult.isEmpty {
+                    Text(webhookResult).font(.callout)
+                        .foregroundStyle(webhookResult.hasPrefix("‼️") ? Color.red : Color.primary)
+                }
+            } header: {
+                Text("Webhook / Trigger-URL")
+            } footer: {
+                Text("Wird zusätzlich zum HomeKit-Sensor aufgerufen – bei Aus, Neustart, Abmelden und Ruhezustand („inaktiv“) bzw. beim Start und Aufwachen („aktiv“). Ideal für die Trigger-URL eines Controller-Workflows: Der Workflow startet dann direkt, ohne dass der Hub die Sensoränderung erkennen muss.")
                     .foregroundStyle(.secondary)
             }
 

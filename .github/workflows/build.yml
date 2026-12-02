@@ -43,6 +43,16 @@ jobs:
           "$RUNNER_TEMP/hapenv/bin/pip" install --quiet aiohomekit==4.0.1
           LOG="$HOME/Library/Logs/MacCharge/MacCharge.log"
           rm -f "$LOG"
+          # Webhook-Empfänger: protokolliert aufgerufene Pfade
+          python3 -c 'import http.server as h
+          class H(h.BaseHTTPRequestHandler):
+              def do_GET(s):
+                  open("/tmp/hook.txt","a").write(s.path+"\n"); s.send_response(200); s.end_headers()
+              def log_message(*a): pass
+          h.HTTPServer(("127.0.0.1",8765),H).serve_forever()' &
+          HOOK_PID=$!
+          defaults write io.github.ziege1988.maccharge webhookInactive "http://127.0.0.1:8765/inaktiv"
+          defaults write io.github.ziege1988.maccharge webhookActive "http://127.0.0.1:8765/aktiv"
           open --env MACCHARGE_DEMO=1 --env MACCHARGE_HAP_TEST_CODE=031-45-154 --env MACCHARGE_LOG="$LOG" \
                --env MACCHARGE_HAP_STORE="$RUNNER_TEMP/hap-test.json" --env MACCHARGE_TEST_HAP_TOGGLE=1 dist/MacCharge.app
           set +e
@@ -50,7 +60,12 @@ jobs:
           rc=$?
           set -e
           pkill -x MacCharge || true
-          echo "----- HomeKit-Protokoll -----"; grep -a "HomeKit" "$LOG" | tail -n 30 || true
+          kill $HOOK_PID || true
+          defaults delete io.github.ziege1988.maccharge webhookInactive || true
+          defaults delete io.github.ziege1988.maccharge webhookActive || true
+          echo "----- HomeKit-Protokoll -----"; grep -a "HomeKit\|Webhook" "$LOG" | tail -n 30 || true
+          echo "----- Webhook-Aufrufe -----"; sort /tmp/hook.txt | uniq -c || true
+          if ! grep -q "/inaktiv" /tmp/hook.txt; then echo "❌ Webhook „inaktiv“ wurde nicht aufgerufen"; rc=1; else echo "✅ Webhook „inaktiv“ aufgerufen"; fi
           exit $rc
 
       - name: Smoke-Test mit Screenshots

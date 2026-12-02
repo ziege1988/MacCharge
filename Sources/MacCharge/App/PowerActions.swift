@@ -95,7 +95,7 @@ final class PowerActionController: ObservableObject {
                 self.status = nil
                 self.running = nil
                 self.shutdownTask = nil
-                if self.settings.homeKitEnabled { await self.homeKit.setActive(true) }
+                await self.homeKit.setActive(true)
                 let alert = NSAlert()
                 alert.messageText = "„\(action.title)“ konnte nicht ausgeführt werden"
                 alert.informativeText = "Bitte MacCharge unter Systemeinstellungen → Datenschutz & Sicherheit → Automation erlauben, „System Events“ zu steuern.\n\n\(error)"
@@ -118,10 +118,8 @@ final class PowerActionController: ObservableObject {
         let homeKit = self.homeKit
         let settings = self.settings
         shutdownTask = Task { @MainActor in
-            // 1) HomeKit: „Mac inaktiv“ melden, solange das Netzwerk noch läuft
-            if settings.homeKitEnabled {
-                await homeKit.setActive(false)
-            }
+            // 1) „Mac inaktiv“ melden (HomeKit-Sensor + Webhook), solange das Netzwerk noch läuft
+            await homeKit.setActive(false)
             // 2) Strom aus
             if settings.offOnShutdown {
                 await charger.switchOffForPowerEvent(reason: "\(trigger) → Strom aus", timeout: 20, shutdown: true)
