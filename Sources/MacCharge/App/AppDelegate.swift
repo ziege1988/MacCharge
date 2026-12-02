@@ -128,33 +128,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Erstes Signal beim Herunterfahren/Neustart/Abmelden: sofort abschalten, solange
     /// WLAN, Home-Dienste und Kurzbefehle noch laufen.
     @objc private func willPowerOff(_ note: Notification) {
+        // Der genaue Grund (Ausschalten/Neustart/Abmelden) steht erst in der Quit-Anfrage fest –
+        // dort wird nacheinander gemeldet und geschaltet.
         Log.info("macOS meldet: Herunterfahren / Neustart / Abmelden (aktive Sitzung: \(isSessionActive))")
-        guard isSessionActive else { return }
-        powerActions.startShutdownSwitchOff(trigger: "Herunterfahren")
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let reason = Self.quitReason()
         Log.info("Beenden angefordert (Grund: \(reason ?? "MacCharge beenden"))")
-        // Nur beim Herunterfahren/Neustart/Abmelden – nicht beim normalen Beenden oder bei Updates
         // Nur die aktive Sitzung schaltet – sonst würden mehrere Benutzer doppelt umschalten
-        if let reason, isSessionActive {
-            // „Mac inaktiv“ nur beim Ausschalten – Abmelden und Neustart lassen den Sensor auf „aktiv“
-            if reason == "Herunterfahren" { powerActions.reportShutdownInactive() }
-            powerActions.startShutdownSwitchOff(trigger: reason)
-        }
-        let presence = powerActions.presenceTask
-        guard let task = powerActions.shutdownTask else {
-            guard let presence else { return .terminateNow }
-            Task { @MainActor in
-                await presence.value
-                NSApp.reply(toApplicationShouldTerminate: true)
-            }
-            return .terminateLater
+        let systemQuit = reason != nil && isSessionActive
+        guard systemQuit || powerActions.shutdownTask != nil || powerActions.presenceTask != nil else {
+            return .terminateNow   // normales Beenden oder Update: nichts schalten
         }
         Task { @MainActor in
-            await presence?.value
-            await task.value
+            if let reason, systemQuit {
+                // 1) „Mac inaktiv“ nur beim Ausschalten – Abmelden und Neustart lassen den Sensor auf „aktiv“
+                if reason == "Herunterfahren" { self.powerActions.reportShutdownInactive() }
+                await self.powerActions.presenceTask?.value
+                // 2) danach Strom aus (läuft nur einmal, auch wenn das Power-Widget schon geschaltet hat)
+                self.powerActions.startShutdownSwitchOff(trigger: reason)
+            }
+            await self.powerActions.presenceTask?.value
+            await self.powerActions.shutdownTask?.value
             Log.info("Bereit zum Beenden")
             NSApp.reply(toApplicationShouldTerminate: true)
         }

@@ -260,9 +260,29 @@ final class ChargeController: ObservableObject {
             return first
         }
         plugOn = false
-        lastAction = "\(Self.timeFormatter.string(from: Date())) · \(reason)\(finished ? "" : " (ohne Bestätigung)")"
-        Log.info("\(reason): Strom aus gesendet (bestätigt: \(finished))")
+        Log.info("\(reason): Schaltbefehl \(finished ? "übergeben" : "NICHT übergeben (Fehler/Zeitüberschreitung)")")
+
+        // Erst weitermachen, wenn der Mac wirklich „kein Netzteil“ meldet – sonst ginge der
+        // Schaltbefehl beim sofortigen Ausschalten womöglich verloren.
+        let confirmed = finished ? await waitForPowerLoss(seconds: 8) : nil
+        let note: String
+        switch confirmed {
+        case .some(let seconds): note = String(format: "Strom weg nach %.1f s ✓", seconds)
+        case .none: note = finished ? "Strom nach 8 s noch da ‼️" : "nicht bestätigt"
+        }
+        lastAction = "\(Self.timeFormatter.string(from: Date())) · \(reason) · \(note)"
+        Log.info("\(reason): \(note)")
         return true
+    }
+
+    /// Wartet, bis das Netzteil keinen Strom mehr liefert. Gibt die Dauer zurück oder nil bei Zeitüberschreitung.
+    private func waitForPowerLoss(seconds: Double) async -> Double? {
+        let start = Date()
+        while Date().timeIntervalSince(start) < seconds {
+            if !BatterySensor.sample().externalPower { return Date().timeIntervalSince(start) }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return nil
     }
 
     /// Nach dem Aufwachen sofort neu bewerten (z. B. Akku im Schlaf gesunken).
