@@ -329,7 +329,7 @@ private struct HomeKitSettings: View {
             } header: {
                 Text("Sensor")
             } footer: {
-                Text("MacCharge erscheint in HomeKit als Belegungssensor „Mac aktiv“: belegt, solange MacCharge läuft – nicht belegt bei Aus, Neustart und Abmelden (vor dem Ausschalten) sowie im Ruhezustand. Ideal als Auslöser in Controller für HomeKit (z. B. Licht 1 Minute später aus).")
+                Text("MacCharge erscheint in HomeKit als Belegungssensor „Mac aktiv“: belegt, solange MacCharge läuft – nicht belegt nur beim Ausschalten (gemeldet, bevor der Mac ausgeht) sowie optional im Ruhezustand. Abmelden und Neustart ändern den Status nicht. Ideal als Auslöser in Controller für HomeKit (z. B. Licht 1 Minute später aus).")
                     .foregroundStyle(.secondary)
             }
 
@@ -354,7 +354,7 @@ private struct HomeKitSettings: View {
             } header: {
                 Text("Webhook / Trigger-URL")
             } footer: {
-                Text("Wird zusätzlich zum HomeKit-Sensor aufgerufen – bei Aus, Neustart, Abmelden und Ruhezustand („inaktiv“) bzw. beim Start und Aufwachen („aktiv“). Ideal für die Trigger-URL eines Controller-Workflows: Der Workflow startet dann direkt, ohne dass der Hub die Sensoränderung erkennen muss.")
+                Text("Wird zusätzlich zum HomeKit-Sensor aufgerufen – beim Ausschalten und ggf. Ruhezustand („inaktiv“) bzw. beim Start und Aufwachen („aktiv“). Ideal für die Trigger-URL eines Controller-Workflows: Der Workflow startet dann direkt, ohne dass der Hub die Sensoränderung erkennen muss.")
                     .foregroundStyle(.secondary)
             }
 

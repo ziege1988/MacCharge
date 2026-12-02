@@ -47,6 +47,8 @@ final class PowerActionController: ObservableObject {
 
     /// Gemeinsamer Abschaltvorgang (Power-Widget, Menü und macOS-Herunterfahren).
     private(set) var shutdownTask: Task<Void, Never>?
+    /// „Mac inaktiv“-Meldung (HomeKit + Webhook) – nur beim Ausschalten, nicht bei Abmelden/Neustart.
+    private(set) var presenceTask: Task<Void, Never>?
 
     private let settings: AppSettings
     private let charger: ChargeController
@@ -85,7 +87,9 @@ final class PowerActionController: ObservableObject {
                 self.status = action.verb + " …"
             } else {
                 self.status = "Strom aus …"
+                if action == .shutdown { self.reportShutdownInactive() }
                 self.startShutdownSwitchOff(trigger: action.title)
+                await self.presenceTask?.value
                 await self.shutdownTask?.value
                 self.status = action.verb + " …"
             }
@@ -95,7 +99,10 @@ final class PowerActionController: ObservableObject {
                 self.status = nil
                 self.running = nil
                 self.shutdownTask = nil
-                await self.homeKit.setActive(true)
+                if self.presenceTask != nil {
+                    self.presenceTask = nil
+                    await self.homeKit.setActive(true)
+                }
                 let alert = NSAlert()
                 alert.messageText = "„\(action.title)“ konnte nicht ausgeführt werden"
                 alert.informativeText = "Bitte MacCharge unter Systemeinstellungen → Datenschutz & Sicherheit → Automation erlauben, „System Events“ zu steuern.\n\n\(error)"
@@ -111,16 +118,20 @@ final class PowerActionController: ObservableObject {
         }
     }
 
+    /// „Mac inaktiv“ melden (HomeKit-Sensor + Webhook) – nur wenn der Mac wirklich ausgeschaltet wird.
+    func reportShutdownInactive() {
+        guard presenceTask == nil else { return }
+        Log.info("Ausschalten erkannt → Mac inaktiv melden")
+        let homeKit = self.homeKit
+        presenceTask = Task { @MainActor in await homeKit.setActive(false) }
+    }
+
     /// Strom aus beim Herunterfahren – wird von allen Auslösern gemeinsam genutzt.
     func startShutdownSwitchOff(trigger: String) {
         guard shutdownTask == nil else { return }
         let charger = self.charger
-        let homeKit = self.homeKit
         let settings = self.settings
         shutdownTask = Task { @MainActor in
-            // 1) „Mac inaktiv“ melden (HomeKit-Sensor + Webhook), solange das Netzwerk noch läuft
-            await homeKit.setActive(false)
-            // 2) Strom aus
             if settings.offOnShutdown {
                 await charger.switchOffForPowerEvent(reason: "\(trigger) → Strom aus", timeout: 20, shutdown: true)
             } else {
