@@ -125,6 +125,7 @@ struct EjectButton: View {
     var body: some View {
         let count = ejector.volumes.count
         Button {
+            Log.info("Auswerfen geklickt (\(ejector.volumes.count) Laufwerk(e))")
             Task { await ejector.ejectAll() }
         } label: {
             VStack(spacing: 4) {

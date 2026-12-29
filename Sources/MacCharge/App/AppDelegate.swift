@@ -252,6 +252,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hosting.menu = window.menu
         window.alphaValue = settings.widgetOpacity
         powerWidget = window
+        let f = window.frame
+        Log.info("Power-Widget-Fenster x=\(Int(f.minX)) y=\(Int(f.minY)) w=\(Int(f.width)) h=\(Int(f.height)) (Ebene: \(settings.windowLevel.rawValue))")
         applyWindowBehavior()
         if settings.showPowerWidget { window.orderFrontRegardless() }
     }

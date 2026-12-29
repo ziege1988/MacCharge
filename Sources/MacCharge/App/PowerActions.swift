@@ -197,9 +197,15 @@ final class PowerWidgetWindow: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    private var lastMoveLog = Date.distantPast
+
     @objc private func savePosition() {
         guard !restoring else { return }
         UserDefaults.standard.set([frame.minX, frame.maxY], forKey: Self.originKey)
+        if Date().timeIntervalSince(lastMoveLog) > 2 {
+            lastMoveLog = Date()
+            Log.info("Power-Widget verschoben nach x=\(Int(frame.minX)) y=\(Int(frame.minY))")
+        }
     }
 
     private func restorePosition() {
