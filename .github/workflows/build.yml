@@ -169,7 +169,11 @@ jobs:
           screencapture -x -R "$(( LEFT - 20 )),$(( TOP - 20 )),360,110" shots/15-maus-nach-klick.png
           if [ -d /Volumes/MausTest ]; then echo "❌ Klick: Laufwerk NICHT ausgeworfen"; else echo "✅ Klick: Laufwerk ausgeworfen"; fi
           # 2) Ziehen am Rand des Widgets
-          "$M" drag $(( LEFT + 3 )) $(( TOP + 3 )) $(( LEFT - 150 )) $(( TOP - 150 )); sleep 2
+          # Ziehen direkt auf einem Knopf (Auswerfen) – muss verschieben und darf nichts auslösen
+          "$M" drag $(( LEFT + 33 )) $(( TOP + 35 )) $(( LEFT - 150 )) $(( TOP - 150 )); sleep 2
+          # Zweite Instanz starten → muss sich sofort beenden
+          open -n --env MACCHARGE_DEMO=1 dist/MacCharge.app; sleep 5
+          N=$(pgrep -x MacCharge | wc -l | tr -d ' '); if [ "$N" = "1" ]; then echo "✅ Nur eine Instanz läuft"; else echo "❌ $N Instanzen laufen"; fi
           echo "----- Protokoll Maus-Test -----"
           grep -a "Auswerfen\|Ausgeworfen\|verschoben\|Power-Widget-Fenster" "$LOGF" | tail -n 8 || true
           if grep -aq "verschoben nach" "$LOGF"; then echo "✅ Ziehen: Widget verschoben"; else echo "❌ Ziehen: Widget NICHT verschoben"; fi

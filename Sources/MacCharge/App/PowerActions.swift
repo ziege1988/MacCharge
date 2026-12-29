@@ -63,6 +63,7 @@ final class PowerActionController: ObservableObject {
 
     /// Klick auf einen Button im Power-Widget.
     func tap(_ action: PowerAction) {
+        Log.info("Power-Widget: Knopf „\(action.title)“ gedrückt\(armed == action ? " (bestätigt)" : "")")
         guard running == nil else { return }
         if settings.powerConfirm && armed != action {
             armed = action
@@ -196,6 +197,53 @@ final class PowerWidgetWindow: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    // MARK: Verschieben – überall, auch auf den Knöpfen
+    // Kurzer Klick = Knopf auslösen. Sobald die Maus mehr als 4 pt bewegt wird, wird stattdessen
+    // das Widget verschoben und der Knopf-Klick abgebrochen.
+    private var dragStartMouse: NSPoint?
+    private var dragStartOrigin = NSPoint.zero
+    private var isDragging = false
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            dragStartMouse = NSEvent.mouseLocation
+            dragStartOrigin = frame.origin
+            isDragging = false
+        case .leftMouseDragged:
+            if let start = dragStartMouse {
+                let now = NSEvent.mouseLocation
+                if !isDragging, hypot(now.x - start.x, now.y - start.y) > 4 {
+                    isDragging = true
+                    cancelButtonTracking(event)
+                }
+                if isDragging {
+                    setFrameOrigin(NSPoint(x: dragStartOrigin.x + now.x - start.x,
+                                           y: dragStartOrigin.y + now.y - start.y))
+                    return
+                }
+            }
+        case .leftMouseUp:
+            dragStartMouse = nil
+            if isDragging {
+                isDragging = false
+                return   // Loslassen nach dem Ziehen löst keinen Knopf aus
+            }
+        default:
+            break
+        }
+        super.sendEvent(event)
+    }
+
+    /// Schickt dem Knopf ein „Loslassen“ weit außerhalb – so bricht er ab, ohne auszulösen.
+    private func cancelButtonTracking(_ event: NSEvent) {
+        if let up = NSEvent.mouseEvent(with: .leftMouseUp, location: NSPoint(x: -10_000, y: -10_000),
+                                       modifierFlags: [], timestamp: event.timestamp, windowNumber: windowNumber,
+                                       context: nil, eventNumber: 0, clickCount: 1, pressure: 0) {
+            super.sendEvent(up)
+        }
+    }
 
     private var lastMoveLog = Date.distantPast
 
