@@ -174,7 +174,7 @@ final class PowerActionController: ObservableObject {
 
 /// Kleines, eigenständig verschiebbares Fenster für das Power-Widget.
 final class PowerWidgetWindow: NSPanel {
-    static let size = NSSize(width: 236, height: 70)
+    static let size = NSSize(width: 306, height: 70)
     private static let originKey = "powerWidgetOrigin"
     private var restoring = false
 
@@ -236,6 +236,7 @@ final class PowerWidgetWindow: NSPanel {
 struct PowerWidgetView: View {
     @EnvironmentObject var power: PowerActionController
     @EnvironmentObject var monitor: SystemMonitor
+    @EnvironmentObject var ejector: DriveEjector
 
     var body: some View {
         ZStack {
@@ -249,8 +250,24 @@ struct PowerWidgetView: View {
                         .foregroundStyle(Theme.textPrimary)
                 }
                 .allowsHitTesting(false)
+            } else if ejector.isEjecting || ejector.message != nil {
+                HStack(spacing: 8) {
+                    if ejector.isEjecting { ProgressView().controlSize(.small) }
+                    Text(ejector.isEjecting ? "Laufwerke werden ausgeworfen …" : (ejector.message ?? ""))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(ejector.messageIsError ? Theme.warning : Theme.textPrimary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                }
+                .padding(.horizontal, 10)
+                .allowsHitTesting(false)
             } else {
                 HStack(spacing: 6) {
+                    EjectButton()
+                    // etwas Abstand zu den Power-Knöpfen
+                    Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1).padding(.vertical, 6)
+                        .padding(.horizontal, 4)
                     ForEach(PowerAction.allCases) { action in
                         PowerButton(action: action, armed: power.armed == action) { power.tap(action) }
                     }

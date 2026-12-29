@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var homeKit = HomeKitSensor(settings: settings)
     private(set) lazy var powerActions = PowerActionController(settings: settings, charger: charger, homeKit: homeKit)
     private var powerWidget: PowerWidgetWindow?
+    private(set) lazy var ejector = DriveEjector()
 
     private var widget: WidgetWindow?
     private var settingsWindow: NSWindow?
@@ -193,6 +194,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         widget = window
 
         // Nur für automatisierte Tests: Darstellung zur Laufzeit umschalten
+        if ProcessInfo.processInfo.environment["MACCHARGE_TEST_EJECT"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                Task { await self?.ejector.ejectAll() }
+            }
+        }
         if ProcessInfo.processInfo.environment["MACCHARGE_TEST_OPEN_SETTINGS"] == "1" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.openSettings() }
         }
@@ -235,6 +241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let view = PowerWidgetView()
             .environmentObject(powerActions)
             .environmentObject(monitor)
+            .environmentObject(ejector)
         let hosting = NSHostingView(rootView: view)
         hosting.sizingOptions = []
         hosting.frame = NSRect(origin: .zero, size: PowerWidgetWindow.size)

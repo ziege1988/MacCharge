@@ -117,8 +117,17 @@ jobs:
           pkill -x MacCharge || true
           # Power-Widget (Standardposition unten rechts)
           H=$(osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSScreen.mainScreen.frame.size.height'); H=${H%.*}
-          open --env MACCHARGE_DEMO=1 dist/MacCharge.app; sleep 5
-          screencapture -x -R "$(( W - 300 )),$(( H - 140 )),300,140" shots/10-power-widget.png
+          # Test-Laufwerk einhängen → muss im Widget gezählt und dann ausgeworfen werden
+          hdiutil create -size 8m -fs HFS+ -volname MacChargeTest "$RUNNER_TEMP/ejecttest.dmg" -quiet
+          hdiutil attach "$RUNNER_TEMP/ejecttest.dmg" -quiet
+          ls /Volumes
+          open --env MACCHARGE_DEMO=1 --env MACCHARGE_TEST_EJECT=1 dist/MacCharge.app; sleep 5
+          screencapture -x -R "$(( W - 370 )),$(( H - 140 )),370,140" shots/10-power-widget.png
+          sleep 5
+          screencapture -x -R "$(( W - 370 )),$(( H - 140 )),370,140" shots/13-ausgeworfen.png
+          sleep 3
+          if [ -d /Volumes/MacChargeTest ]; then echo "❌ Laufwerk wurde NICHT ausgeworfen"; else echo "✅ Laufwerk ausgeworfen"; fi
+          grep -a "Laufwerk\|Ausgeworfen\|Auswerfen" /Users/Shared/MacCharge/MacCharge.log | tail -n 5 || true
           pkill -x MacCharge || true; sleep 1
           # Einstellungen müssen mittig öffnen
           open --env MACCHARGE_DEMO=1 --env MACCHARGE_TEST_OPEN_SETTINGS=1 dist/MacCharge.app; sleep 6
