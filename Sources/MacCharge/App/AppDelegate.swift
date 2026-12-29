@@ -23,6 +23,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isSessionActive = AppDelegate.consoleSessionActive()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Nur eine MacCharge pro Benutzer: zwei Instanzen würden doppelt schalten und
+        // ihre Widgets übereinanderlegen (dann landen Klicks im falschen Fenster).
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+            .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
+        if !others.isEmpty {
+            Log.info("MacCharge läuft bereits (PID \(others.map { String($0.processIdentifier) }.joined(separator: ", "))) – diese zweite Instanz beendet sich")
+            NSApp.terminate(nil)
+            return
+        }
+
         settings.normalizeLimits()
 
         monitor.plugPowerProvider = { [weak self] in self?.charger.plugPower }
@@ -252,6 +262,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hosting.menu = window.menu
         window.alphaValue = settings.widgetOpacity
         powerWidget = window
+        let f = window.frame
+        Log.info("Power-Widget-Fenster x=\(Int(f.minX)) y=\(Int(f.minY)) w=\(Int(f.width)) h=\(Int(f.height)) (Ebene: \(settings.windowLevel.rawValue))")
         applyWindowBehavior()
         if settings.showPowerWidget { window.orderFrontRegardless() }
     }
