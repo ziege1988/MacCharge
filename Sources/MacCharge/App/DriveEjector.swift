@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Findet auswerfbare Laufwerke (externe Platten, USB-Sticks, SD-Karten, Disk-Images, Netzlaufwerke)
+/// Findet auswerfbare Laufwerke (externe Platten, USB-Sticks, SD-Karten, Disk-Images) – Netzlaufwerke/NAS nie
 /// und wirft alle mit einem Klick aus.
 @MainActor
 final class DriveEjector: ObservableObject {
@@ -40,10 +40,11 @@ final class DriveEjector: ObservableObject {
             if v.volumeIsRootFileSystem == true { return nil }
             // Systemvolumes (Preboot, Recovery, …) liegen nicht unter /Volumes
             guard url.path.hasPrefix("/Volumes/") else { return nil }
-            let external = v.volumeIsEjectable == true || v.volumeIsRemovable == true
-                || v.volumeIsInternal == false || v.volumeIsLocal == false
+            // Netzlaufwerke (NAS: SMB, AFP, NFS, WebDAV …) werden NIE ausgeworfen oder mitgezählt
+            if v.volumeIsLocal == false || Self.isNetworkFileSystem(url) { return nil }
+            let external = v.volumeIsEjectable == true || v.volumeIsRemovable == true || v.volumeIsInternal == false
             guard external else { return nil }
-            return Volume(url: url, name: v.volumeName ?? url.lastPathComponent, isNetwork: v.volumeIsLocal == false)
+            return Volume(url: url, name: v.volumeName ?? url.lastPathComponent, isNetwork: false)
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -64,7 +65,8 @@ final class DriveEjector: ObservableObject {
         var failed: [(String, String)] = []
         for volume in targets {
             guard FileManager.default.fileExists(atPath: volume.url.path) else { continue } // schon mit ausgeworfen
-            let error = await Self.diskutil([volume.isNetwork ? "unmount" : "eject", volume.url.path])
+            guard !volume.isNetwork else { continue }   // Sicherheitsnetz: Netzlaufwerke nie auswerfen
+            let error = await Self.diskutil(["eject", volume.url.path])
             if let error, FileManager.default.fileExists(atPath: volume.url.path) {
                 failed.append((volume.name, error))
                 Log.info("Auswerfen fehlgeschlagen: „\(volume.name)“ – \(error)")
@@ -82,6 +84,17 @@ final class DriveEjector: ObservableObject {
         let names = failed.map { "„\($0.0)“" }.joined(separator: ", ")
         show("\(names) wird noch verwendet ‼️", error: true)
         return false
+    }
+
+    /// Zusätzliche Absicherung über den Dateisystemtyp (falls macOS ein Netzlaufwerk nicht als „nicht lokal“ meldet).
+    private static func isNetworkFileSystem(_ url: URL) -> Bool {
+        var info = statfs()
+        guard statfs(url.path, &info) == 0 else { return false }
+        let type = withUnsafeBytes(of: &info.f_fstypename) { raw in
+            String(decoding: raw.prefix(while: { $0 != 0 }), as: UTF8.self)
+        }.lowercased()
+        return ["smbfs", "afpfs", "nfs", "webdav", "cifs", "ftp", "cddafs_net"].contains(type)
+            || (info.f_flags & UInt32(MNT_LOCAL)) == 0
     }
 
     /// Führt diskutil aus; gibt nil bei Erfolg, sonst die Fehlermeldung zurück.
