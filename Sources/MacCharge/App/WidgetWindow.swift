@@ -41,9 +41,10 @@ final class WidgetWindow: NSPanel {
         behavior.insert(allSpaces ? .canJoinAllSpaces : .managed)
         switch levelMode {
         case .background:
-            // Direkt über den Schreibtisch-Symbolen, unter allen normalen Fenstern.
-            // Bleibt bei "Schreibtisch anzeigen" und Mission Control an seinem Platz.
-            level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+            // Direkt UNTER allen normalen Programmfenstern, aber ÜBER der gesamten Schreibtisch-Ebene
+            // (Symbole, macOS-Widgets, Schreibtisch-Tools) – dort lagen sonst unsichtbare Fenster
+            // über dem Widget und fingen Klicks ab. Bleibt bei „Schreibtisch anzeigen“ an seinem Platz.
+            level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.normalWindow)) - 1)
             behavior.insert(.stationary)
         case .normal:
             level = .normal
