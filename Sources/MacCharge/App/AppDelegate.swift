@@ -266,6 +266,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.info("Power-Widget-Fenster x=\(Int(f.minX)) y=\(Int(f.minY)) w=\(Int(f.width)) h=\(Int(f.height)) (Ebene: \(settings.windowLevel.rawValue))")
         applyWindowBehavior()
         if settings.showPowerWidget { window.orderFrontRegardless() }
+        // Diagnose: welche fremden Fenster liegen über dem Power-Widget (und fangen ggf. Klicks ab)?
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.logWindowsAbovePowerWidget() }
+    }
+
+    /// Protokolliert sichtbare Fenster anderer Programme, die über dem Power-Widget liegen.
+    private func logWindowsAbovePowerWidget() {
+        guard let window = powerWidget, window.isVisible,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return }
+        // CG-Koordinaten: Ursprung oben links auf dem Hauptbildschirm
+        let mainHeight = NSScreen.screens.first?.frame.height ?? 0
+        let f = window.frame
+        let ours = CGRect(x: f.minX, y: mainHeight - f.maxY, width: f.width, height: f.height)
+        var above: [String] = []
+        for info in list {   // Reihenfolge: vorne → hinten
+            if (info[kCGWindowNumber as String] as? Int) == window.windowNumber { break }
+            guard let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsDict),
+                  bounds.intersects(ours) else { continue }
+            let alpha = info[kCGWindowAlpha as String] as? Double ?? 1
+            let owner = info[kCGWindowOwnerName as String] as? String ?? "?"
+            let layer = info[kCGWindowLayer as String] as? Int ?? 0
+            let cover = bounds.intersection(ours)
+            above.append("\(owner) (Ebene \(layer), Deckkraft \(String(format: "%.2f", alpha)), überdeckt \(Int(cover.width))×\(Int(cover.height)))")
+        }
+        Log.info(above.isEmpty ? "Power-Widget: kein fremdes Fenster darüber"
+                               : "Power-Widget: Fenster darüber → " + above.prefix(6).joined(separator: "; "))
     }
 
     @objc private func togglePowerWidget() {
