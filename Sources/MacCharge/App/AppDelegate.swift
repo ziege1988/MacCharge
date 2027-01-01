@@ -78,18 +78,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !isSessionActive {
             Log.info("Sitzung beim Start nicht als aktiv gemeldet – prüfe die nächsten 2 Minuten erneut")
             // Direkt nach dem Anmelden meldet macOS die Sitzung manchmal verzögert als aktiv
-            var checks = 0
-            Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] timer in
-                Task { @MainActor in
-                    guard let self else { timer.invalidate(); return }
-                    checks += 1
-                    if self.isSessionActive || checks > 24 { timer.invalidate(); return }
-                    if Self.consoleSessionActive() {
-                        timer.invalidate()
-                        self.sessionBecameActive()
-                    }
-                }
+            sessionRecheckCount = 0
+            sessionRecheckTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.recheckSession() }
             }
+        }
+    }
+
+    private var sessionRecheckTimer: Timer?
+    private var sessionRecheckCount = 0
+
+    private func recheckSession() {
+        sessionRecheckCount += 1
+        if isSessionActive || sessionRecheckCount > 24 {
+            sessionRecheckTimer?.invalidate(); sessionRecheckTimer = nil
+            return
+        }
+        if Self.consoleSessionActive() {
+            sessionRecheckTimer?.invalidate(); sessionRecheckTimer = nil
+            sessionBecameActive()
         }
     }
 
