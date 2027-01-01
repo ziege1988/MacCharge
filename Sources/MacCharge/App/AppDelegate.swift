@@ -75,7 +75,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                            name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(sessionResigned),
                            name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
-        if !isSessionActive { Log.info("Anderer Benutzer aktiv – MacCharge pausiert in dieser Sitzung") }
+        if !isSessionActive {
+            Log.info("Sitzung beim Start nicht als aktiv gemeldet – prüfe die nächsten 2 Minuten erneut")
+            // Direkt nach dem Anmelden meldet macOS die Sitzung manchmal verzögert als aktiv
+            var checks = 0
+            Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] timer in
+                Task { @MainActor in
+                    guard let self else { timer.invalidate(); return }
+                    checks += 1
+                    if self.isSessionActive || checks > 24 { timer.invalidate(); return }
+                    if Self.consoleSessionActive() {
+                        timer.invalidate()
+                        self.sessionBecameActive()
+                    }
+                }
+            }
+        }
     }
 
     @objc private func sessionResigned() {
