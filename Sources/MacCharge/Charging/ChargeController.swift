@@ -33,6 +33,14 @@ final class ChargeController: ObservableObject {
     /// Nach endgültig fehlgeschlagenem Schalten: Automatik ruht, bis sich das Netzteilsignal
     /// ändert oder manuell geschaltet wird (verhindert Dauer-Umschalten, z. B. bei abgezogenem Kabel).
     @Published private(set) var faultLock: Bool?
+    /// Bis wann die Fehlersperre gilt – danach wird erneut versucht (1, 2, 5, dann alle 10 min).
+    @Published private(set) var faultLockUntil: Date?
+    private var faultCount = 0
+    private static let retryDelays: [TimeInterval] = [60, 120, 300, 600]
+    /// Nach dem Start kurz warten, bis Home-Dienste/Kurzbefehle bereit sind.
+    private var startedAt = Date()
+    private static let startupDelay: TimeInterval = 15
+    private var lastSkipLog = Date.distantPast
     /// Andere Benutzersitzung ist aktiv (schneller Benutzerwechsel): diese Instanz schaltet nicht.
     @Published var isSuspended = false
 
@@ -54,6 +62,9 @@ final class ChargeController: ObservableObject {
     }
 
     func start() {
+        startedAt = Date()
+        let b = monitor.battery
+        Log.info("Start: Akku \(b.percent) %, Netzbetrieb \(b.externalPower ? "ja" : "nein") – Automatik prüft in \(Int(Self.startupDelay)) s")
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.evaluate() }
         }
@@ -68,7 +79,7 @@ final class ChargeController: ObservableObject {
             .sink { [weak self] in
                 guard let self else { return }
                 self.manualHoldUntil = nil
-                self.faultLock = nil
+                self.faultLock = nil; self.faultLockUntil = nil; self.faultCount = 0
                 if case .error = self.phase { self.phase = .idle }
                 Task { await self.evaluate() }
             }
@@ -103,19 +114,19 @@ final class ChargeController: ObservableObject {
     // MARK: Manuelle Bedienung
 
     func manualSwitch(_ on: Bool) {
-        faultLock = nil
+        faultLock = nil; faultLockUntil = nil; faultCount = 0
         manualHoldUntil = Date().addingTimeInterval(Self.manualHoldMinutes * 60)
         Task { await send(on, reason: on ? "Manuell eingeschaltet" : "Manuell ausgeschaltet") }
     }
 
     func resumeAutomation() {
         manualHoldUntil = nil
-        faultLock = nil
+        faultLock = nil; faultLockUntil = nil; faultCount = 0
         Task { await evaluate() }
     }
 
     func startFullChargeOnce() {
-        faultLock = nil
+        faultLock = nil; faultLockUntil = nil; faultCount = 0
         fullChargeOnce = true
         manualHoldUntil = nil
         Task { await send(true, reason: "Einmalig auf 100 %") }
@@ -135,7 +146,9 @@ final class ChargeController: ObservableObject {
         if let target = pendingTarget, let since = pendingSince {
             if battery.externalPower == target {
                 pendingTarget = nil; retries = 0
+                faultCount = 0
                 phase = .idle
+                Log.info("Schalten bestätigt: Netzteil \(target ? "liefert Strom" : "aus")")
             } else if Date().timeIntervalSince(since) > Self.verifyAfter {
                 // Umschalt-Kurzbefehl nie wiederholen – ein zweiter Aufruf würde zurückschalten
                 let maxRetries = isToggleMode ? 0 : Self.maxRetries
@@ -146,20 +159,47 @@ final class ChargeController: ObservableObject {
                 } else {
                     pendingTarget = nil; retries = 0
                     faultLock = battery.externalPower
-                    phase = .error(target ? "Netzteil liefert keinen Strom – Kabel/Steckdose prüfen"
-                                          : "Steckdose hat nicht abgeschaltet")
+                    let delay = Self.retryDelays[min(faultCount, Self.retryDelays.count - 1)]
+                    faultCount += 1
+                    faultLockUntil = Date().addingTimeInterval(delay)
+                    phase = .error(target ? "Netzteil liefert keinen Strom – neuer Versuch in \(Int(delay / 60)) min"
+                                          : "Steckdose hat nicht abgeschaltet – neuer Versuch in \(Int(delay / 60)) min")
+                    Log.info("Schalten nicht bestätigt (Ziel: \(target ? "ein" : "aus")) – neuer Versuch in \(Int(delay / 60)) min")
                 }
             }
         }
 
         // Sperre aufheben, sobald sich das Netzteilsignal ändert (z. B. Kabel wieder eingesteckt)
         if let lock = faultLock, lock != battery.externalPower {
-            faultLock = nil
+            faultLock = nil; faultLockUntil = nil; faultCount = 0
+            if case .error = phase { phase = .idle }
+        }
+        // Sperre abgelaufen → erneut versuchen (der Umschalt-Modus prüft vorher am Netzteil, ob nötig)
+        if faultLock != nil, let until = faultLockUntil, until <= Date() {
+            Log.info("Fehlersperre abgelaufen – neuer Schaltversuch")
+            faultLock = nil; faultLockUntil = nil
             if case .error = phase { phase = .idle }
         }
 
+        // Nach dem Start kurz warten, bis Home-Dienste und Kurzbefehle bereit sind
+        guard Date().timeIntervalSince(startedAt) >= Self.startupDelay else { return }
+
+        let needsAction = battery.hasBattery &&
+            ((battery.percent <= settings.lowerLimit && !battery.externalPower) ||
+             (battery.percent >= effectiveUpperLimit && battery.externalPower && !fullChargeOnce))
         guard settings.automationEnabled, battery.hasBattery, !isAutomationPaused,
-              pendingTarget == nil, faultLock == nil else { return }
+              pendingTarget == nil, faultLock == nil else {
+            // Transparenz: warum trotz Unter-/Überschreitung nicht geschaltet wird (max. alle 5 min)
+            if needsAction, Date().timeIntervalSince(lastSkipLog) > 300 {
+                lastSkipLog = Date()
+                let why = !settings.automationEnabled ? "Automatik ist ausgeschaltet"
+                    : faultLock != nil ? "Fehlersperre bis \(faultLockUntil.map { Self.timeFormatter.string(from: $0) } ?? "?")"
+                    : manualHoldUntil != nil ? "manuell pausiert bis \(Self.timeFormatter.string(from: manualHoldUntil!))"
+                    : pendingTarget != nil ? "warte auf Bestätigung des letzten Schaltbefehls" : "unbekannt"
+                Log.info("Akku \(battery.percent) %, Netzbetrieb \(battery.externalPower ? "ja" : "nein") – nicht geschaltet: \(why)")
+            }
+            return
+        }
 
         let upper = effectiveUpperLimit
         let lower = settings.lowerLimit
