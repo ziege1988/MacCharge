@@ -290,6 +290,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settings.showPowerWidget { window.orderFrontRegardless() }
         // Diagnose: welche fremden Fenster liegen über dem Power-Widget (und fangen ggf. Klicks ab)?
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.logWindowsAbovePowerWidget() }
+        setupKeepWidgetsInFront()
+    }
+
+    // MARK: Widgets vorn halten
+    // Andere Programme (z. B. „Übersicht“) nutzen dieselbe Fenster-Ebene und legen beim Anmelden
+    // ihr unsichtbares Fenster über unsere Widgets – dann kommen Klicks nicht mehr an.
+    // Lösung: unsere Widgets innerhalb ihrer Ebene regelmäßig wieder nach vorn holen
+    // (hinter normalen Programmfenstern bleiben sie trotzdem).
+    private var frontTimer: Timer?
+
+    private func setupKeepWidgetsInFront() {
+        for delay in [3.0, 10, 30, 60, 120] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.bringWidgetsToFront() }
+        }
+        frontTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.bringWidgetsToFront() }
+        }
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.activeSpaceDidChangeNotification,
+                     NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            center.addObserver(self, selector: #selector(bringWidgetsToFrontDelayed), name: name, object: nil)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(bringWidgetsToFrontDelayed),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        // Zur Kontrolle: nach 2 Minuten erneut protokollieren, was über dem Power-Widget liegt
+        DispatchQueue.main.asyncAfter(deadline: .now() + 125) { [weak self] in self?.logWindowsAbovePowerWidget() }
+    }
+
+    @objc private func bringWidgetsToFrontDelayed() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.bringWidgetsToFront() }
+    }
+
+    private func bringWidgetsToFront() {
+        if let widget, widget.isVisible { widget.orderFrontRegardless() }
+        if let powerWidget, powerWidget.isVisible, settings.showPowerWidget { powerWidget.orderFrontRegardless() }
     }
 
     /// Protokolliert sichtbare Fenster anderer Programme, die über dem Power-Widget liegen.
